@@ -26,10 +26,10 @@ def _stub_activity_log():
         yield
 
 
-def _entry(entry_id="entry1", name="Familjekalender"):
+def _entry(entry_id="entry1", name="Familjekalender", sources=("calendar.school",)):
     entry = MagicMock()
     entry.entry_id = entry_id
-    entry.data = {"name": name}
+    entry.data = {"name": name, "sources": list(sources)}
     return entry
 
 
@@ -188,3 +188,21 @@ async def test_explicit_recurrence_id_wins_over_the_one_in_the_uid():
     source.async_delete_event.assert_awaited_once_with(
         "series-1", recurrence_id="20260327T090000Z", recurrence_range="THISANDFUTURE"
     )
+
+
+# ---- only this entry's configured sources may be edited/deleted ----
+
+
+async def test_update_event_rejects_source_not_in_this_calendar():
+    """A crafted uid must not reach a writable calendar that isn't merged here."""
+    hass, source = _hass_with_source("calendar.someone_elses")
+    with pytest.raises(HomeAssistantError, match="ingår inte"):
+        await update_event(hass, _entry(), MagicMock(), "calendar.someone_elses::abc", {"summary": "x"})
+    source.async_update_event.assert_not_awaited()
+
+
+async def test_delete_event_rejects_source_not_in_this_calendar():
+    hass, source = _hass_with_source("calendar.someone_elses")
+    with pytest.raises(HomeAssistantError, match="ingår inte"):
+        await delete_event(hass, _entry(), MagicMock(), "calendar.someone_elses::abc")
+    source.async_delete_event.assert_not_awaited()

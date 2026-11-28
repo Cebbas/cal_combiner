@@ -56,7 +56,9 @@ först som en egen källa via Inställningar → Enheter & tjänster → Lägg t
 integration → **Remote Calendar** (`ics`), och lägg sedan till den entiteten
 som en extra källkalender här.
 
-Efter konfigurering får du en notis i HA med en `feed.ics`-länk. Den länken
+Efter konfigurering hittar du kalenderns `feed.ics`-länk i Cal
+Combiner-panelen (bara synlig för administratörer, eftersom länken
+innehåller en hemlig token - notisen i HA pekar bara dit). Den länken
 lägger du till i valfri kalenderapp under "prenumerera/lägg till via URL"
 (byt `https://` mot `webcal://` om appen kräver det formatet – panelen visar
 båda varianterna färdiga att kopiera). Om ingen "Home Assistant-URL" är

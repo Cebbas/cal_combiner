@@ -6,7 +6,6 @@ import logging
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .caldav import async_ensure_entry_known, async_register_caldav
 from .const import CONF_NAME, CONF_TOKEN, DOMAIN, PLATFORMS
@@ -64,32 +63,20 @@ async def _async_remove_legacy_activity_entry(hass: HomeAssistant, entry: Config
 
 
 def _notify_feed_url(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    feed_path = f"/api/{DOMAIN}/{entry.entry_id}/{entry.data[CONF_TOKEN]}/feed.ics"
+    """Tell the admin the calendar is ready - without the secret feed link.
 
-    try:
-        base_url = get_url(hass, allow_internal=True, allow_ip=True, prefer_external=True)
-    except NoURLAvailableError:
-        persistent_notification.async_create(
-            hass,
-            (
-                "Kunde inte bygga en fullständig prenumerationslänk eftersom ingen "
-                "\"Home Assistant-URL\" är konfigurerad (Inställningar → System → "
-                f"Nätverk). Sökvägen är:\n\n{feed_path}\n\n"
-                "Sätt en extern eller lokal URL där och öppna Cal Combiner-panelen igen "
-                "för att få en klickbar länk."
-            ),
-            title=f"Cal Combiner: {entry.data.get(CONF_NAME, 'Merged Calendar')} – ingen URL konfigurerad",
-            notification_id=f"cal_combiner_{entry.entry_id}",
-        )
-        return
-
-    feed_url = f"{base_url}{feed_path}"
+    Persistent notifications are visible to every Home Assistant user, so
+    the feed URL (which carries the calendar's secret token) is only shown
+    in the admin-only Cal Combiner panel. Reusing the same notification_id
+    also replaces an older notification that still contained the token.
+    """
     persistent_notification.async_create(
         hass,
         (
-            f"Prenumerera på kalendern i valfri kalenderapp (Google Kalender, Apple Kalender, "
-            f"Outlook m.fl. under \"Lägg till kalender via URL\"):\n\n{feed_url}\n\n"
-            "Länken innehåller en hemlig token – dela den bara med dig själv/de du litar på."
+            "Kalendern är klar. Prenumerationslänken (för Google Kalender, Apple "
+            "Kalender, Outlook m.fl.) och CalDAV-inloggningen finns i "
+            "[Cal Combiner-panelen](/cal-combiner) - den är bara synlig för "
+            "administratörer eftersom länken innehåller en hemlig token."
         ),
         title=f"Cal Combiner: {entry.data.get(CONF_NAME, 'Merged Calendar')} är klar",
         notification_id=f"cal_combiner_{entry.entry_id}",
