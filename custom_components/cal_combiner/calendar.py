@@ -164,6 +164,23 @@ def _get_source_entity(hass: HomeAssistant, entity_id: str):
     return component.get_entity(entity_id)
 
 
+def _configured_source_entity(hass: HomeAssistant, entry: ConfigEntry, entity_id: str):
+    """The live source entity for an edit/delete - only if it is one of this entry's sources.
+
+    The source entity id comes straight out of the event uid, which any
+    client (the HA frontend, a CalDAV client with the shared password) can
+    choose freely. Without this check a crafted uid could change or delete
+    events on any writable calendar in Home Assistant, not just the ones
+    merged into this calendar.
+    """
+    if entity_id not in entry.data.get(CONF_SOURCES, []):
+        raise HomeAssistantError(f"Källkalendern {entity_id} ingår inte i den här kalendern")
+    source = _get_source_entity(hass, entity_id)
+    if source is None:
+        raise HomeAssistantError(f"Källkalendern {entity_id} hittades inte")
+    return source
+
+
 def _external_uid(entity_id: str, orig_uid: str, recurrence_id: str | None) -> str:
     """Merged uid for an event from an external source - unique per occurrence.
 
@@ -350,9 +367,7 @@ async def update_event(
     if marker == OWN_SOURCE_MARKER:
         await store.async_update_event(orig_uid, event, recurrence_id=recurrence_id)
     else:
-        source = _get_source_entity(hass, marker)
-        if source is None:
-            raise HomeAssistantError(f"Källkalendern {marker} hittades inte")
+        source = _configured_source_entity(hass, entry, marker)
         if not source.supported_features & CalendarEntityFeature.UPDATE_EVENT:
             raise HomeAssistantError(f"Källkalendern {marker} stödjer inte redigering av event")
         source_uid, occurrence_id = _split_occurrence(orig_uid)
@@ -378,9 +393,7 @@ async def delete_event(
     if marker == OWN_SOURCE_MARKER:
         await store.async_delete_event(orig_uid, recurrence_id=recurrence_id)
     else:
-        source = _get_source_entity(hass, marker)
-        if source is None:
-            raise HomeAssistantError(f"Källkalendern {marker} hittades inte")
+        source = _configured_source_entity(hass, entry, marker)
         if not source.supported_features & CalendarEntityFeature.DELETE_EVENT:
             raise HomeAssistantError(f"Källkalendern {marker} stödjer inte borttagning av event")
         source_uid, occurrence_id = _split_occurrence(orig_uid)

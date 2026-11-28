@@ -2,6 +2,10 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.23 – 2026-11-28
+- Säkerhet: redigering och borttagning av källevent (via HA eller CalDAV) godtar nu bara de källkalendrar som faktiskt ingår i den sammanslagna kalendern. Tidigare kunde ett påhittat event-id nå vilken skrivbar kalender som helst i Home Assistant.
+- Säkerhet: aviseringen när en kalender är klar innehåller inte längre prenumerationslänken med den hemliga token (aviseringar syns för alla användare). Länken och CalDAV-inloggningen finns i Cal Combiner-panelen, som bara administratörer ser. En äldre avisering med token ersätts automatiskt vid nästa omstart.
+
 ## 0.0.22 – 2026-11-15
 - Fix: återkommande egna event hamnade en timme fel efter omställningen till vintertid (eller sommartid). Serien upprepades med den fasta tidsförskjutning som gällde när eventet skapades (t.ex. +02:00), så en träning varje tisdag 17:00 som skapats i oktober visades 16:00 från november. Serier upprepas nu i Home Assistants tidszon och behåller klockslaget. Redan sparade undantag (borttagna eller ändrade tillfällen) flyttas automatiskt över till rätt tillfälle vid uppstart.
 - Fix (CalDAV): återkommande serier skickas nu med `TZID=Europe/Stockholm` (HA:s tidszon) och ett `VTIMEZONE`-block, så att även iPhone/Mac räknar ut tillfällena rätt över sommartidsskiftet. Enstaka event skickas fortfarande i UTC.
