@@ -55,6 +55,7 @@ from datetime import datetime, timedelta
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 from typing import Any
 from urllib.parse import quote, unquote
@@ -108,6 +109,7 @@ _LOOKUP_FUTURE = timedelta(days=365)
 DAV_NS = "DAV:"
 CALDAV_NS = "urn:ietf:params:xml:ns:caldav"
 CS_NS = "http://calendarserver.org/ns/"
+APPLE_NS = "http://apple.com/ns/ical/"
 
 STORAGE_VERSION = 1
 _SETTINGS_KEY = f"{DOMAIN}_caldav_server"
@@ -127,6 +129,7 @@ async def _load_settings(hass: HomeAssistant) -> dict:
     data.setdefault("token", secrets.token_urlsafe(24))
     data.setdefault("included", [])
     data.setdefault("known", [])
+    data.setdefault("props", {})
     return data
 
 
@@ -166,6 +169,8 @@ async def async_forget_entry(hass: HomeAssistant, entry_id: str) -> None:
         changed = True
     if entry_id in data["known"]:
         data["known"].remove(entry_id)
+        changed = True
+    if data.get("props", {}).pop(entry_id, None) is not None:
         changed = True
     if changed:
         await _settings_store(hass).async_save(data)
@@ -386,15 +391,21 @@ def _principal_propstat_xml(href: str, child_hrefs: list[str]) -> str:
 </D:response>"""
 
 
-def _collection_propstat_xml(href: str, name: str, ctag: int) -> str:
+def _collection_propstat_xml(href: str, name: str, ctag: int, props: dict | None = None) -> str:
     href_x, name_x = xml_escape(href), xml_escape(name)
+    props = props or {}
+    extra = "".join(
+        f"<A:{tag}>{xml_escape(props[tag])}</A:{tag}>"
+        for tag in _APPLE_PROPS
+        if props.get(tag)
+    )
     return f"""<D:response>
 <D:href>{href_x}</D:href>
 <D:propstat><D:prop>
 <D:resourcetype><D:collection/><C:calendar/></D:resourcetype>
 <D:displayname>{name_x}</D:displayname>
 <C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set>
-<CS:getctag>{ctag}</CS:getctag>
+<CS:getctag>{ctag}</CS:getctag>{extra}
 <D:supported-report-set><D:supported-report><D:report><C:calendar-query/></D:report></D:supported-report><D:supported-report><D:report><C:calendar-multiget/></D:report></D:supported-report></D:supported-report-set>
 </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
 </D:response>"""
@@ -425,7 +436,7 @@ def _object_data_xml(href: str, etag: str, ics_text: str) -> str:
 def _multistatus(inner: str) -> str:
     return (
         '<?xml version="1.0" encoding="utf-8"?>'
-        f'<D:multistatus xmlns:D="{DAV_NS}" xmlns:C="{CALDAV_NS}" xmlns:CS="{CS_NS}">'
+        f'<D:multistatus xmlns:D="{DAV_NS}" xmlns:C="{CALDAV_NS}" xmlns:CS="{CS_NS}" xmlns:A="{APPLE_NS}">'
         + inner
         + "</D:multistatus>"
     )
@@ -457,7 +468,7 @@ async def handle_root_options(request: web.Request) -> web.Response:
         status=200,
         headers={
             "DAV": "1, 2, 3, calendar-access",
-            "Allow": "OPTIONS, PROPFIND",
+            "Allow": "OPTIONS, PROPFIND, PROPPATCH",
         },
     )
 
@@ -481,7 +492,10 @@ async def handle_root_propfind(request: web.Request) -> web.Response:
             store: OwnCalendarStore = data["own_store"]
             responses.append(
                 _collection_propstat_xml(
-                    _collection_href(entry_id), entry.data.get(CONF_NAME, "Cal Combiner"), store.ctag
+                    _collection_href(entry_id),
+                    entry.data.get(CONF_NAME, "Cal Combiner"),
+                    store.ctag,
+                    settings["props"].get(entry_id),
                 )
             )
 
@@ -496,7 +510,7 @@ async def handle_options(request: web.Request) -> web.Response:
         status=200,
         headers={
             "DAV": "1, 2, 3, calendar-access",
-            "Allow": "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, REPORT",
+            "Allow": "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT",
         },
     )
 
@@ -510,7 +524,12 @@ async def handle_propfind(request: web.Request) -> web.Response:
     depth = request.headers.get("Depth", "0")
 
     href = _collection_href(entry_id)
-    responses = [_collection_propstat_xml(href, entry.data.get(CONF_NAME, "Cal Combiner"), store.ctag)]
+    settings = await async_get_settings(hass)
+    responses = [
+        _collection_propstat_xml(
+            href, entry.data.get(CONF_NAME, "Cal Combiner"), store.ctag, settings["props"].get(entry_id)
+        )
+    ]
 
     if depth == "1":
         now = dt_util.now()
@@ -627,21 +646,11 @@ async def _handle_multiget(hass, entry, store: OwnCalendarStore, entry_id: str, 
     return web.Response(status=207, content_type="application/xml", charset="utf-8", text=_multistatus("".join(responses)))
 
 
-async def handle_get(request: web.Request) -> web.Response:
-    auth = await _authorize_collection(request)
-    if isinstance(auth, web.Response):
-        return auth
-    hass, entry, store = auth
-    uid = unquote(request.match_info["uid"])
-
+async def _lookup_object(hass, entry, store: OwnCalendarStore, uid: str) -> tuple[str, str] | None:
+    """(ics_text, etag) for one object resource, or None if it doesn't exist."""
     item = store.get_master(uid)
     if item is not None:
-        return web.Response(
-            text=_own_item_to_ics(item),
-            content_type="text/calendar",
-            charset="utf-8",
-            headers={"ETag": f'"{_etag_for_item(item)}"'},
-        )
+        return _own_item_to_ics(item), _etag_for_item(item)
 
     if _parse_merged_uid(uid) is not None:
         now = dt_util.now()
@@ -655,14 +664,137 @@ async def handle_get(request: web.Request) -> web.Response:
         )
         match = next((e for e in external_events if e.uid == uid), None)
         if match is not None:
-            return web.Response(
-                text=_external_event_to_ics(match),
-                content_type="text/calendar",
-                charset="utf-8",
-                headers={"ETag": f'"{_etag_for_event(match)}"'},
-            )
+            return _external_event_to_ics(match), _etag_for_event(match)
+    return None
 
-    return web.Response(status=404)
+
+async def handle_get(request: web.Request) -> web.Response:
+    auth = await _authorize_collection(request)
+    if isinstance(auth, web.Response):
+        return auth
+    hass, entry, store = auth
+    found = await _lookup_object(hass, entry, store, unquote(request.match_info["uid"]))
+    if found is None:
+        return web.Response(status=404)
+    ics_text, etag = found
+    return web.Response(
+        text=ics_text, content_type="text/calendar", charset="utf-8", headers={"ETag": f'"{etag}"'}
+    )
+
+
+async def handle_object_propfind(request: web.Request) -> web.Response:
+    """PROPFIND on a single event resource (clients use it to check an etag)."""
+    auth = await _authorize_collection(request)
+    if isinstance(auth, web.Response):
+        return auth
+    hass, entry, store = auth
+    entry_id = request.match_info["entry_id"]
+    uid = unquote(request.match_info["uid"])
+    found = await _lookup_object(hass, entry, store, uid)
+    if found is None:
+        return web.Response(status=404)
+    return web.Response(
+        status=207,
+        content_type="application/xml",
+        charset="utf-8",
+        text=_multistatus(_object_propstat_xml(_object_href(entry_id, uid), found[1])),
+    )
+
+
+# ---- PROPPATCH (calendar color/order from Apple clients) ----
+
+# Apple Calendar stores each calendar's color and sort order on the server
+# with PROPPATCH and treats a refusal as a failed sync ("Kunde inte uppdatera
+# kalendrar"), retried on every refresh. These two are persisted per calendar
+# and served back in PROPFIND; any other property is acknowledged without
+# being stored.
+_APPLE_PROPS = ("calendar-color", "calendar-order")
+
+
+def _parse_proppatch(body: bytes) -> tuple[dict[str, str | None], list[str]] | None:
+    """({apple prop: value or None to remove}, [every touched prop as Clark name])."""
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        return None
+    updates: dict[str, str | None] = {}
+    touched: list[str] = []
+    for action in root:
+        if action.tag not in (f"{{{DAV_NS}}}set", f"{{{DAV_NS}}}remove"):
+            continue
+        for prop in action.iter(f"{{{DAV_NS}}}prop"):
+            for child in prop:
+                touched.append(child.tag)
+                ns, _, local = child.tag[1:].partition("}")
+                if ns == APPLE_NS and local in _APPLE_PROPS:
+                    updates[local] = (
+                        (child.text or "").strip() if action.tag.endswith("set") else None
+                    )
+    return updates, touched
+
+
+def _proppatch_response(href: str, touched: list[str]) -> web.Response:
+    props = ""
+    for i, tag in enumerate(touched):
+        ns, _, local = tag[1:].partition("}")
+        props += f'<X{i}:{local} xmlns:X{i}="{xml_escape(ns)}"/>'
+    inner = (
+        f"<D:response><D:href>{xml_escape(href)}</D:href>"
+        f"<D:propstat><D:prop>{props}</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>"
+        "</D:response>"
+    )
+    return web.Response(status=207, content_type="application/xml", charset="utf-8", text=_multistatus(inner))
+
+
+async def handle_proppatch(request: web.Request) -> web.Response:
+    auth = await _authorize_collection(request)
+    if isinstance(auth, web.Response):
+        return auth
+    hass, _entry, _store = auth
+    entry_id = request.match_info["entry_id"]
+    parsed = _parse_proppatch(await request.read())
+    if parsed is None:
+        return web.Response(status=400)
+    updates, touched = parsed
+    if updates:
+        data = await _load_settings(hass)
+        props = data["props"].setdefault(entry_id, {})
+        for key, value in updates.items():
+            if value:
+                props[key] = value
+            else:
+                props.pop(key, None)
+        await _settings_store(hass).async_save(data)
+    return _proppatch_response(_collection_href(entry_id), touched)
+
+
+async def handle_root_proppatch(request: web.Request) -> web.Response:
+    hass = await _authorize_root(request)
+    if isinstance(hass, web.Response):
+        return hass
+    parsed = _parse_proppatch(await request.read())
+    if parsed is None:
+        return web.Response(status=400)
+    return _proppatch_response(BASE_PATH + "/", parsed[1])
+
+
+_KNOWN_PATH = re.compile(r"^/api/cal_combiner/dav(/[^/]+(/[^/]+\.ics|/)?)?/?$")
+
+
+async def handle_unmatched(request: web.Request) -> web.Response:
+    """Anything under the CalDAV prefix no specific route took.
+
+    Without this aiohttp answers 404/405 by itself and nothing is logged, so a
+    method a client needs but we don't implement is invisible in the log.
+    """
+    status = 405 if _KNOWN_PATH.match(request.path) else 404
+    _LOGGER.warning(
+        "CalDAV: unhandled %s %s -> %s (please report this at the Cal Combiner repository)",
+        request.method,
+        request.path,
+        status,
+    )
+    return web.Response(status=status)
 
 
 async def handle_put(request: web.Request) -> web.Response:
@@ -811,7 +943,14 @@ def async_register_caldav(hass: HomeAssistant) -> None:
         router.add_route("OPTIONS", base, _logged(handle_options))
         router.add_route("PROPFIND", base, _logged(handle_propfind))
         router.add_route("REPORT", base, _logged(handle_report))
+        router.add_route("PROPPATCH", base, _logged(handle_proppatch))
+    for base in (BASE_PATH, f"{BASE_PATH}/"):
+        router.add_route("PROPPATCH", base, _logged(handle_root_proppatch))
     router.add_route("OPTIONS", OBJECT_PATH, _logged(handle_options))
+    router.add_route("PROPFIND", OBJECT_PATH, _logged(handle_object_propfind))
     router.add_route("GET", OBJECT_PATH, _logged(handle_get))
     router.add_route("PUT", OBJECT_PATH, _logged(handle_put))
     router.add_route("DELETE", OBJECT_PATH, _logged(handle_delete))
+    # Must come last: aiohttp tries routes in registration order and only
+    # falls through to this when no specific (path, method) above matched.
+    router.add_route("*", BASE_PATH + "{tail:.*}", handle_unmatched)

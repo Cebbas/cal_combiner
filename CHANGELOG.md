@@ -2,6 +2,11 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.25 – 2026-12-02
+- Fix (CalDAV/iOS): servern stödde inte `PROPPATCH`, som Apple Kalender använder för att spara kalenderns färg och ordning. Anropet fick 405 direkt från HA (utan att synas i loggen) och iPhone visade "Kunde inte uppdatera kalendrar" vid varje uppdatering, trots att själva synken gick igenom. Färg och ordning sparas nu per kalender och skickas tillbaka i `PROPFIND`; andra egenskaper kvitteras.
+- Fix (CalDAV): `PROPFIND` direkt på ett enskilt event stöds nu (en del klienter kontrollerar etag så).
+- Ny (CalDAV): anrop under `/api/cal_combiner/dav` som ingen hanterare tar emot loggas nu som varning med metod och sökväg, istället för att besvaras tyst med 404/405. Saknade metoder syns då direkt i loggen.
+
 ## 0.0.24 – 2026-12-02
 - Ny (CalDAV): servern godtar nu även en Home Assistant-token (`Authorization: Bearer …`) från en administratör, som alternativ till CalDAV-lösenordet. En admin-token ger redan full kontroll över Home Assistant, så inget nytt öppnas, men det gör det möjligt att testa och felsöka CalDAV-servern med skript utan att känna till lösenordet. Token från användare som inte är admin nekas. Kalenderappar använder fortfarande användarnamn/lösenord som tidigare.
 
