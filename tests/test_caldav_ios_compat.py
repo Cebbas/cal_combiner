@@ -104,3 +104,68 @@ async def test_admin_bearer_token_is_accepted(
     assert await propfind({"Authorization": f"Bearer {hass_read_only_access_token}"}) == 401
     assert await propfind({"Authorization": "Bearer not-a-token"}) == 401
     assert await propfind({}) == 401
+
+
+def _basic(token):
+    return {"Authorization": "Basic " + base64.b64encode(f"u:{token}".encode()).decode()}
+
+
+async def test_proppatch_color_is_stored_and_served(hass, aiohttp_client, socket_enabled):
+    """Apple Calendar PROPPATCHes calendar-color/order; a 405 there made iOS show
+    "Kunde inte uppdatera kalendrar" on every refresh."""
+    entry = await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+    auth = _basic((await async_get_settings(hass))["token"])
+    col = f"/api/cal_combiner/dav/{entry.entry_id}/"
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<A:propertyupdate xmlns:A="DAV:"><A:set><A:prop>'
+        '<B:calendar-color xmlns:B="http://apple.com/ns/ical/">#FF2968FF</B:calendar-color>'
+        '<B:calendar-order xmlns:B="http://apple.com/ns/ical/">3</B:calendar-order>'
+        '<C:calendar-timezone xmlns:C="urn:ietf:params:xml:ns:caldav">x</C:calendar-timezone>'
+        "</A:prop></A:set></A:propertyupdate>"
+    )
+    resp = await client.request("PROPPATCH", col, data=body, headers=auth)
+    assert resp.status == 207
+    text = await resp.text()
+    assert text.count("HTTP/1.1 200 OK") == 1 and "calendar-timezone" in text
+
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    text = await resp.text()
+    assert "<A:calendar-color>#FF2968FF</A:calendar-color>" in text
+    assert "<A:calendar-order>3</A:calendar-order>" in text
+
+    resp = await client.request("PROPFIND", "/api/cal_combiner/dav/", headers={**auth, "Depth": "1"})
+    assert "#FF2968FF" in await resp.text()
+
+    # Unauthenticated PROPPATCH is refused.
+    resp = await client.request("PROPPATCH", col, data=body)
+    assert resp.status == 401
+
+
+async def test_object_propfind_and_unmatched_requests(hass, aiohttp_client, socket_enabled, caplog):
+    entry = await _setup_entry(hass)
+    store = hass.data["cal_combiner"][entry.entry_id]["own_store"]
+    start = dt_util.now().replace(microsecond=0)
+    await store.async_put_master(
+        "abc", summary="X", description=None, location=None,
+        start=start, end=start + timedelta(hours=1), rrule=None, exdates=[], overrides={},
+    )
+    client = await aiohttp_client(hass.http.app)
+    auth = _basic((await async_get_settings(hass))["token"])
+    col = f"/api/cal_combiner/dav/{entry.entry_id}/"
+
+    resp = await client.request("PROPFIND", col + "abc.ics", headers={**auth, "Depth": "0"})
+    assert resp.status == 207 and "getetag" in await resp.text()
+    resp = await client.request("PROPFIND", col + "nope.ics", headers={**auth, "Depth": "0"})
+    assert resp.status == 404
+
+    # Specific routes still win over the catch-all.
+    resp = await client.request("REPORT", col, headers={**auth, "Depth": "1"})
+    assert resp.status == 207
+
+    resp = await client.request("MKCALENDAR", col, headers=auth)
+    assert resp.status == 405
+    resp = await client.request("PROPFIND", col + "inbox/x/", headers=auth)
+    assert resp.status == 404
+    assert "unhandled MKCALENDAR" in caplog.text and "unhandled PROPFIND" in caplog.text
