@@ -42,6 +42,11 @@ stored below) since that's the literal username/password form Apple
 Calendar's "Other -> Add CalDAV Account" dialog and DAVx5 require - there's
 no "paste a secret URL" flow like webcal subscription for CalDAV account
 setup.
+
+A Home Assistant access token (`Authorization: Bearer ...`) belonging to an
+admin user is accepted too - such a token already grants full control of
+Home Assistant, so this opens nothing new, but it lets scripts and
+diagnostics talk to the server without knowing the CalDAV password.
 """
 from __future__ import annotations
 
@@ -61,7 +66,7 @@ from icalendar import Calendar
 from icalendar import Event as ICalEvent
 
 from homeassistant.components.calendar import CalendarEvent
-from homeassistant.components.http import KEY_HASS
+from homeassistant.components.http import KEY_AUTHENTICATED, KEY_HASS, KEY_HASS_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
@@ -186,6 +191,11 @@ def _entry_data(hass: HomeAssistant, entry_id: str) -> dict | None:
 
 async def _check_auth(request: web.Request, hass: HomeAssistant) -> bool:
     header = request.headers.get(hdrs.AUTHORIZATION, "")
+    if header.startswith("Bearer "):
+        # Home Assistant's auth middleware has already validated the token
+        # (it only sets these keys, never rejects): require an admin user.
+        user = request.get(KEY_HASS_USER)
+        return bool(request.get(KEY_AUTHENTICATED) and user and user.is_admin)
     if not header.startswith("Basic "):
         return False
     try:

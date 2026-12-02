@@ -86,3 +86,21 @@ async def test_calendar_multiget_returns_requested_hrefs_only(hass, aiohttp_clie
     assert "Tandläkare" in text
     assert "Annat" not in text
     assert "missing.ics</D:href><D:status>HTTP/1.1 404" in text
+
+
+async def test_admin_bearer_token_is_accepted(
+    hass, aiohttp_client, socket_enabled, hass_access_token, hass_read_only_access_token
+):
+    """A Home Assistant admin token works as an alternative to the Basic password
+    (for diagnostics); a non-admin token, a bad token and no auth are rejected."""
+    await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+
+    async def propfind(headers):
+        resp = await client.request("PROPFIND", "/api/cal_combiner/dav/", headers={"Depth": "0", **headers})
+        return resp.status
+
+    assert await propfind({"Authorization": f"Bearer {hass_access_token}"}) == 207
+    assert await propfind({"Authorization": f"Bearer {hass_read_only_access_token}"}) == 401
+    assert await propfind({"Authorization": "Bearer not-a-token"}) == 401
+    assert await propfind({}) == 401

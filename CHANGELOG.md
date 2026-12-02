@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.24 – 2026-12-02
+- Ny (CalDAV): servern godtar nu även en Home Assistant-token (`Authorization: Bearer …`) från en administratör, som alternativ till CalDAV-lösenordet. En admin-token ger redan full kontroll över Home Assistant, så inget nytt öppnas, men det gör det möjligt att testa och felsöka CalDAV-servern med skript utan att känna till lösenordet. Token från användare som inte är admin nekas. Kalenderappar använder fortfarande användarnamn/lösenord som tidigare.
+
 ## 0.0.23 – 2026-11-28
 - Säkerhet: redigering och borttagning av källevent (via HA eller CalDAV) godtar nu bara de källkalendrar som faktiskt ingår i den sammanslagna kalendern. Tidigare kunde ett påhittat event-id nå vilken skrivbar kalender som helst i Home Assistant.
 - Säkerhet: aviseringen när en kalender är klar innehåller inte längre prenumerationslänken med den hemliga token (aviseringar syns för alla användare). Länken och CalDAV-inloggningen finns i Cal Combiner-panelen, som bara administratörer ser. En äldre avisering med token ersätts automatiskt vid nästa omstart.
