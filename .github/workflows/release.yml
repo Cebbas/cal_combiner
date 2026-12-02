@@ -1,0 +1,54 @@
+name: Release
+
+# Creates a GitHub release (which is what HACS offers as an update) whenever
+# main carries a version in manifest.json that has no release yet. The release
+# notes are the CHANGELOG.md sections newer than the previous release, so a
+# version that was merged but never released (e.g. 0.0.23) is still described.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create release if the manifest version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version custom_components/cal_combiner/manifest.json)
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists - nothing to do."
+            exit 0
+          fi
+
+          previous=$(gh release list --limit 1 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '.[0].tagName // ""')
+          previous=${previous#v}
+
+          # Every "## x.y.z" section from the top down to (not including) the
+          # previous release's section.
+          awk -v prev="$previous" '
+            /^## / { split($2, v, " "); if (prev != "" && v[1] == prev) exit; started = 1 }
+            started { print }
+          ' CHANGELOG.md > notes.md
+
+          if ! grep -q "^## ${version}" notes.md; then
+            echo "::error::CHANGELOG.md has no section for ${version}"
+            exit 1
+          fi
+
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
