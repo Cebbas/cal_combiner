@@ -378,6 +378,20 @@ def _external_event_to_ics(ev: CalendarEvent) -> str:
 # ---- XML building ----
 
 
+# Without current-user-privilege-set Apple Calendar treats every calendar as
+# read-only and tries to MKCALENDAR a writable one of its own - which fails and
+# leaves the account showing "Kunde inte uppdatera kalendrar".
+_PRIVILEGES_XML = (
+    "<D:current-user-privilege-set>"
+    + "".join(
+        f"<D:privilege><D:{p}/></D:privilege>"
+        for p in ("read", "write", "write-properties", "write-content", "bind", "unbind", "read-current-user-privilege-set")
+    )
+    + "<D:privilege><C:read-free-busy/></D:privilege>"
+    + "</D:current-user-privilege-set>"
+)
+
+
 def _principal_propstat_xml(href: str, child_hrefs: list[str]) -> str:
     href_x = xml_escape(href)
     return f"""<D:response>
@@ -387,6 +401,8 @@ def _principal_propstat_xml(href: str, child_hrefs: list[str]) -> str:
 <D:displayname>Cal Combiner</D:displayname>
 <D:current-user-principal><D:href>{href_x}</D:href></D:current-user-principal>
 <C:calendar-home-set><D:href>{href_x}</D:href></C:calendar-home-set>
+<D:principal-URL><D:href>{href_x}</D:href></D:principal-URL>
+{_PRIVILEGES_XML}
 </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
 </D:response>"""
 
@@ -406,6 +422,8 @@ def _collection_propstat_xml(href: str, name: str, ctag: int, props: dict | None
 <D:displayname>{name_x}</D:displayname>
 <C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set>
 <CS:getctag>{ctag}</CS:getctag>{extra}
+<D:owner><D:href>{xml_escape(BASE_PATH + "/")}</D:href></D:owner>
+{_PRIVILEGES_XML}
 <D:supported-report-set><D:supported-report><D:report><C:calendar-query/></D:report></D:supported-report><D:supported-report><D:report><C:calendar-multiget/></D:report></D:supported-report></D:supported-report-set>
 </D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>
 </D:response>"""
