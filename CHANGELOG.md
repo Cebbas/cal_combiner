@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.26 – 2026-12-03
+- Fix (CalDAV/iOS): kalendrarna angav inte `current-user-privilege-set`, så Apple Kalender behandlade dem som skrivskyddade och försökte skapa en egen kalender på servern (`MKCALENDAR`), vilket nekades. Det var orsaken till att iPhone visade "Kunde inte uppdatera kalendrar" trots att synken gick igenom. Kontot och varje kalender anger nu läs- och skrivbehörighet (samt `owner` och `principal-URL`).
+
 ## 0.0.25 – 2026-12-02
 - Fix (CalDAV/iOS): servern stödde inte `PROPPATCH`, som Apple Kalender använder för att spara kalenderns färg och ordning. Anropet fick 405 direkt från HA (utan att synas i loggen) och iPhone visade "Kunde inte uppdatera kalendrar" vid varje uppdatering, trots att själva synken gick igenom. Färg och ordning sparas nu per kalender och skickas tillbaka i `PROPFIND`; andra egenskaper kvitteras.
 - Fix (CalDAV): `PROPFIND` direkt på ett enskilt event stöds nu (en del klienter kontrollerar etag så).

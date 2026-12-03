@@ -2,6 +2,7 @@
 `caldav` library interop test doesn't exercise: calendar-multiget, DTSTAMP,
 and no synthetic fixed-offset TZIDs on EXDATE/RECURRENCE-ID."""
 import base64
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -169,3 +170,20 @@ async def test_object_propfind_and_unmatched_requests(hass, aiohttp_client, sock
     resp = await client.request("PROPFIND", col + "inbox/x/", headers=auth)
     assert resp.status == 404
     assert "unhandled MKCALENDAR" in caplog.text and "unhandled PROPFIND" in caplog.text
+
+
+async def test_calendars_advertise_write_privileges(hass, aiohttp_client, socket_enabled):
+    """Without current-user-privilege-set iOS thinks every calendar is read-only and
+    sends MKCALENDAR to make its own (405 -> "Kunde inte uppdatera kalendrar")."""
+    entry = await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+    auth = _basic((await async_get_settings(hass))["token"])
+    for path in ("/api/cal_combiner/dav/", f"/api/cal_combiner/dav/{entry.entry_id}/"):
+        resp = await client.request("PROPFIND", path, headers={**auth, "Depth": "1"})
+        assert resp.status == 207
+        root = ET.fromstring(await resp.text())
+        for response in root.findall("{DAV:}response"):
+            privs = response.find(".//{DAV:}current-user-privilege-set")
+            assert privs is not None, response.find("{DAV:}href").text
+            names = {p[0].tag for p in privs.findall("{DAV:}privilege")}
+            assert {"{DAV:}read", "{DAV:}write", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"} <= names
