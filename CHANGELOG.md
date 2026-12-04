@@ -2,6 +2,10 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.27 – 2026-12-04
+- Fix (CalDAV/iOS): `/.well-known/caldav` (RFC 6764) pekar nu vidare till servern. iPhone letar där när kontot verifieras ("Klar" i kontoinställningarna); utan den fick verifieringen 404, iOS provade andra portar och visade "Kan inte ansluta med SSL".
+- CalDAV-anrop loggas nu på info-nivå direkt, utan att loggnivån behöver ändras (den ändringen försvann vid varje omstart). En egen `logger:`-inställning för modulen gäller fortfarande.
+
 ## 0.0.26 – 2026-12-03
 - Fix (CalDAV/iOS): kalendrarna angav inte `current-user-privilege-set`, så Apple Kalender behandlade dem som skrivskyddade och försökte skapa en egen kalender på servern (`MKCALENDAR`), vilket nekades. Det var orsaken till att iPhone visade "Kunde inte uppdatera kalendrar" trots att synken gick igenom. Kontot och varje kalender anger nu läs- och skrivbehörighet (samt `owner` och `principal-URL`).
 

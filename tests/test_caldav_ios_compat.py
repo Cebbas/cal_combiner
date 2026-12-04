@@ -187,3 +187,14 @@ async def test_calendars_advertise_write_privileges(hass, aiohttp_client, socket
             assert privs is not None, response.find("{DAV:}href").text
             names = {p[0].tag for p in privs.findall("{DAV:}privilege")}
             assert {"{DAV:}read", "{DAV:}write", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"} <= names
+
+
+async def test_well_known_caldav_redirects_to_server_root(hass, aiohttp_client, socket_enabled):
+    """iOS verifies an account via /.well-known/caldav (RFC 6764)."""
+    await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+    for method in ("PROPFIND", "GET"):
+        for path in ("/.well-known/caldav", "/.well-known/caldav/"):
+            resp = await client.request(method, path, allow_redirects=False)
+            assert resp.status == 301
+            assert resp.headers["Location"] == "/api/cal_combiner/dav/"
