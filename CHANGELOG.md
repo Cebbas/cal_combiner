@@ -3,8 +3,7 @@
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
 ## 0.0.28 – 2026-12-04
-- Ny: välj färg per kalender i panelen ("Färg i kalenderappar (CalDAV)"). Färgen skickas som `calendar-color` till iPhone/Mac. Den lagras på samma ställe som färgen telefonen själv sparar, så en färg som ändras på telefonen syns i panelen och tvärtom. "Ingen färg" låter appen välja själv.
-- Ny: knappen "Hämta färger från Family Planner" (fliken Server) kopierar färgen från den person eller kalender i Family Planner som pekar på samma kalender-entitet. Personens färg går före kalenderlistornas.
+- Ny: välj färg per kalender i panelen ("Färg (kalenderappar och Family Planner)"). Färgen skickas som `calendar-color` till iPhone/Mac och skrivs även in i Family Planner för de personer/kalendrar där den här kalendern är vald. Bara färger valda i panelen skickas till Family Planner - inte färger en kalenderapp sätter själv (iOS slumpar färger när ett konto läggs till). En färg ändrad på telefonen syns dock i panelen. "Ingen färg" låter appen välja själv och lämnar Family Planner orört.
 
 ## 0.0.27 – 2026-12-04
 - Fix (CalDAV/iOS): `/.well-known/caldav` (RFC 6764) pekar nu vidare till servern. iPhone letar där när kontot verifieras ("Klar" i kontoinställningarna); utan den fick verifieringen 404, iOS provade andra portar och visade "Kan inte ansluta med SSL".

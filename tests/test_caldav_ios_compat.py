@@ -231,35 +231,38 @@ async def test_color_set_in_panel_is_served_and_phone_alpha_kept(hass, aiohttp_c
     assert "calendar-color" not in await resp.text()
 
 
-async def test_import_family_planner_colors_end_to_end(
-    hass, aiohttp_client, socket_enabled, hass_ws_client
-):
+
+async def test_panel_color_is_pushed_to_family_planner(hass):
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers.storage import Store
-    from homeassistant.setup import async_setup_component
-    from custom_components.cal_combiner.ws_api import async_register_ws_api
+    from custom_components.cal_combiner.ws_api import push_color_to_family_planner
 
     entry = await _setup_entry(hass)
+    # No Family Planner installed: nothing happens.
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#E91E63") == []
+
     er.async_get(hass).async_get_or_create(
         "calendar", "cal_combiner", entry.entry_id, config_entry=entry, suggested_object_id="nadine"
     )
     fp_store = Store(hass, 1, "family_planner_config")
     await fp_store.async_save(
-        {"persons": [{"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#e91e63"}]}
+        {
+            "persons": [
+                {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#03a9f4", "role": "child"},
+                {"name": "Elise", "calendar_entity": "calendar.elise", "color": "#ff0000"},
+            ],
+            "calendars": [{"entity": "calendar.nadine", "name": "Nadines", "color": ""}],
+            "weather": {"entity": "weather.home"},
+        }
     )
     hass.data["family_planner"] = fp_store
 
-    assert await async_setup_component(hass, "websocket_api", {})
-    async_register_ws_api(hass)
-    ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "cal_combiner/import_family_planner_colors"})
-    msg = await ws.receive_json()
-    assert msg["success"], msg
-    assert msg["result"]["updated"] == [{"name": "Familjekalender", "color": "#E91E63"}]
-
-    client = await aiohttp_client(hass.http.app)
-    auth = _basic((await async_get_settings(hass))["token"])
-    resp = await client.request(
-        "PROPFIND", f"/api/cal_combiner/dav/{entry.entry_id}/", headers={**auth, "Depth": "0"}
-    )
-    assert "<A:calendar-color>#E91E63FF</A:calendar-color>" in await resp.text()
+    changed = await push_color_to_family_planner(hass, entry.entry_id, "#E91E63")
+    assert changed == ["Nadine", "Nadines"]
+    data = await fp_store.async_load()
+    assert data["persons"][0] == {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#e91e63", "role": "child"}
+    assert data["persons"][1]["color"] == "#ff0000"  # other person untouched
+    assert data["calendars"][0]["color"] == "#e91e63"
+    assert data["weather"] == {"entity": "weather.home"}
+    # Same color again: no write.
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#e91e63") == []
