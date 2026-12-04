@@ -88,3 +88,15 @@ async def test_recovery_clears_the_issue(hass):
     await _poll(coordinator, [])
 
     assert _issue(hass, entry_id) is None
+
+
+async def test_setup_dismisses_old_ready_notification(hass):
+    from unittest.mock import patch
+    from custom_components.cal_combiner import _dismiss_ready_notification
+
+    class _Entry:
+        entry_id = "abc"
+
+    with patch("homeassistant.components.persistent_notification.async_dismiss") as dismiss:
+        _dismiss_ready_notification(hass, _Entry())
+    dismiss.assert_called_once_with(hass, "cal_combiner_abc")

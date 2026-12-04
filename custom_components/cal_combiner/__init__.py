@@ -40,7 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async_register_caldav(hass)
     await async_ensure_entry_known(hass, entry.entry_id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    _notify_feed_url(hass, entry)
+    _dismiss_ready_notification(hass, entry)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     return True
@@ -62,25 +62,14 @@ async def _async_remove_legacy_activity_entry(hass: HomeAssistant, entry: Config
     )
 
 
-def _notify_feed_url(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Tell the admin the calendar is ready - without the secret feed link.
+def _dismiss_ready_notification(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the "<name> är klar" notification older versions created.
 
-    Persistent notifications are visible to every Home Assistant user, so
-    the feed URL (which carries the calendar's secret token) is only shown
-    in the admin-only Cal Combiner panel. Reusing the same notification_id
-    also replaces an older notification that still contained the token.
+    It was re-created on every setup (restart, and every save in the panel,
+    which reloads the entry) and only pointed to the panel, so it is no
+    longer shown at all.
     """
-    persistent_notification.async_create(
-        hass,
-        (
-            "Kalendern är klar. Prenumerationslänken (för Google Kalender, Apple "
-            "Kalender, Outlook m.fl.) och CalDAV-inloggningen finns i "
-            "[Cal Combiner-panelen](/cal-combiner) - den är bara synlig för "
-            "administratörer eftersom länken innehåller en hemlig token."
-        ),
-        title=f"Cal Combiner: {entry.data.get(CONF_NAME, 'Merged Calendar')} är klar",
-        notification_id=f"cal_combiner_{entry.entry_id}",
-    )
+    persistent_notification.async_dismiss(hass, f"cal_combiner_{entry.entry_id}")
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
