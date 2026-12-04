@@ -159,6 +159,26 @@ async def async_ensure_entry_known(hass: HomeAssistant, entry_id: str) -> None:
     await _settings_store(hass).async_save(data)
 
 
+async def async_get_color(hass: HomeAssistant, entry_id: str) -> str | None:
+    """The calendar's color as #RRGGBB (set in the panel or by a CalDAV client)."""
+    data = await _load_settings(hass)
+    color = data["props"].get(entry_id, {}).get("calendar-color")
+    return color[:7].upper() if color else None
+
+
+async def async_set_color(hass: HomeAssistant, entry_id: str, color: str | None) -> None:
+    """Set (#RRGGBB) or clear the color served to CalDAV clients as calendar-color."""
+    data = await _load_settings(hass)
+    props = data["props"].setdefault(entry_id, {})
+    if color:
+        # Apple clients use #RRGGBBAA; keep the alpha they already sent if any.
+        alpha = (props.get("calendar-color") or "")[7:9] or "FF"
+        props["calendar-color"] = color.upper() + alpha
+    else:
+        props.pop("calendar-color", None)
+    await _settings_store(hass).async_save(data)
+
+
 async def async_set_included(hass: HomeAssistant, included: list[str]) -> None:
     data = await _load_settings(hass)
     data["included"] = included

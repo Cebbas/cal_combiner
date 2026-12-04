@@ -73,7 +73,15 @@ def _entry_to_dict(hass: HomeAssistant, entry) -> dict:
 @websocket_api.async_response
 async def ws_list_entries(hass: HomeAssistant, connection, msg):
     entries = hass.config_entries.async_entries(DOMAIN)
-    connection.send_result(msg["id"], {"entries": [_entry_to_dict(hass, e) for e in entries]})
+    result = []
+    for e in entries:
+        item = _entry_to_dict(hass, e)
+        item["color"] = await caldav.async_get_color(hass, e.entry_id)
+        result.append(item)
+    connection.send_result(msg["id"], {"entries": result})
+
+
+_COLOR = vol.Any(None, "", vol.Match(r"^#[0-9A-Fa-f]{6}$"))
 
 
 @websocket_api.require_admin
@@ -127,6 +135,8 @@ async def ws_create_entry(hass: HomeAssistant, connection, msg):
         vol.Optional("sources", default=[]): [str],
         vol.Optional("icon"): vol.Any(str, None),
         vol.Optional("picture"): vol.Any(str, None),
+        # Omitted = leave as is; "" or None = clear; "#RRGGBB" = set.
+        vol.Optional("color"): _COLOR,
     }
 )
 @websocket_api.async_response
@@ -151,6 +161,9 @@ async def ws_update_entry(hass: HomeAssistant, connection, msg):
         changes.append("ikon ändrad")
     if msg.get("picture") != entry.data.get(CONF_PICTURE):
         changes.append("bild ändrad")
+    if "color" in msg and (msg["color"] or None) != await caldav.async_get_color(hass, entry.entry_id):
+        await caldav.async_set_color(hass, entry.entry_id, msg["color"] or None)
+        changes.append(f"färg ändrad till {msg['color']}" if msg["color"] else "färg återställd")
 
     new_data = dict(entry.data)
     new_data[CONF_NAME] = msg["name"]

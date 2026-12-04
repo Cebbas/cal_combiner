@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.28 – 2026-12-04
+- Ny: välj färg per kalender i panelen ("Färg i kalenderappar (CalDAV)"). Färgen skickas som `calendar-color` till iPhone/Mac. Den lagras på samma ställe som färgen telefonen själv sparar, så en färg som ändras på telefonen syns i panelen och tvärtom. "Ingen färg" låter appen välja själv.
+
 ## 0.0.27 – 2026-12-04
 - Fix (CalDAV/iOS): `/.well-known/caldav` (RFC 6764) pekar nu vidare till servern. iPhone letar där när kontot verifieras ("Klar" i kontoinställningarna); utan den fick verifieringen 404, iOS provade andra portar och visade "Kan inte ansluta med SSL".
 - CalDAV-anrop loggas nu på info-nivå direkt, utan att loggnivån behöver ändras (den ändringen försvann vid varje omstart). En egen `logger:`-inställning för modulen gäller fortfarande.

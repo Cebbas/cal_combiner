@@ -198,3 +198,34 @@ async def test_well_known_caldav_redirects_to_server_root(hass, aiohttp_client, 
             resp = await client.request(method, path, allow_redirects=False)
             assert resp.status == 301
             assert resp.headers["Location"] == "/api/cal_combiner/dav/"
+
+
+async def test_color_set_in_panel_is_served_and_phone_alpha_kept(hass, aiohttp_client, socket_enabled):
+    from custom_components.cal_combiner.caldav import async_get_color, async_set_color
+
+    entry = await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+    auth = _basic((await async_get_settings(hass))["token"])
+    col = f"/api/cal_combiner/dav/{entry.entry_id}/"
+
+    assert await async_get_color(hass, entry.entry_id) is None
+    await async_set_color(hass, entry.entry_id, "#a1b2c3")
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "<A:calendar-color>#A1B2C3FF</A:calendar-color>" in await resp.text()
+
+    # A color set on the phone (with its own alpha) is visible to the panel...
+    body = (
+        '<?xml version="1.0"?><d:propertyupdate xmlns:d="DAV:"><d:set><d:prop>'
+        '<x:calendar-color xmlns:x="http://apple.com/ns/ical/">#00FF0080</x:calendar-color>'
+        "</d:prop></d:set></d:propertyupdate>"
+    )
+    await client.request("PROPPATCH", col, data=body, headers=auth)
+    assert await async_get_color(hass, entry.entry_id) == "#00FF00"
+    # ...and a panel change keeps that alpha.
+    await async_set_color(hass, entry.entry_id, "#112233")
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "#11223380" in await resp.text()
+
+    await async_set_color(hass, entry.entry_id, None)
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "calendar-color" not in await resp.text()
