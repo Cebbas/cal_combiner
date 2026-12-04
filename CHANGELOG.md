@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.29 – 2026-12-04
+- Borttaget: aviseringen "Cal Combiner: <namn> är klar". Den skapades på nytt vid varje omstart och varje gång en kalender sparades i panelen, och pekade bara vidare till panelen. Befintliga sådana aviseringar tas bort automatiskt vid start.
+
 ## 0.0.28 – 2026-12-04
 - Ny: välj färg per kalender i panelen ("Färg (kalenderappar och Family Planner)"). Färgen skickas som `calendar-color` till iPhone/Mac och skrivs även in i Family Planner för de personer/kalendrar där den här kalendern är vald. Bara färger valda i panelen skickas till Family Planner - inte färger en kalenderapp sätter själv (iOS slumpar färger när ett konto läggs till). En färg ändrad på telefonen syns dock i panelen. "Ingen färg" låter appen välja själv och lämnar Family Planner orört.
 
