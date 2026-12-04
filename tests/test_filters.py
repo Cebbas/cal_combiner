@@ -156,3 +156,26 @@ def test_parse_merged_uid_keeps_only_first_split():
 
 def test_parse_merged_uid_returns_none_without_separator():
     assert _parse_merged_uid("plain-uid") is None
+
+
+def test_family_planner_colors_mapping():
+    from custom_components.cal_combiner.ws_api import family_planner_colors
+
+    config = {
+        "persons": [
+            {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#e91e63"},
+            {"name": "Utan", "calendar_entity": "calendar.utan"},
+        ],
+        "calendars": [
+            {"entity": "calendar.nadine", "color": "#000000"},  # person wins
+            {"entity": "calendar.familje_kalender", "color": "#0f0"},
+            {"entity": "calendar.ogiltig", "color": "red"},
+        ],
+        "away_calendars": [{"entity": "calendar.elton_hos_pappa", "color": "#795548"}],
+    }
+    assert family_planner_colors(config) == {
+        "calendar.nadine": "#E91E63",
+        "calendar.familje_kalender": "#00FF00",
+        "calendar.elton_hos_pappa": "#795548",
+    }
+    assert family_planner_colors({}) == {}

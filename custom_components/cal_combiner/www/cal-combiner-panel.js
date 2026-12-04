@@ -1256,6 +1256,48 @@ class CalCombinerPanel extends HTMLElement {
       });
 
     card.appendChild(saveBtn);
+
+    const colorTitle = document.createElement("div");
+    colorTitle.className = "cc-section-title";
+    colorTitle.textContent = "Färger";
+    card.appendChild(colorTitle);
+    const colorInfo = document.createElement("p");
+    colorInfo.className = "subtitle";
+    colorInfo.textContent =
+      "Hämta varje kalenders färg från Family Planner (personen eller kalendern som pekar på samma kalender-entitet). Färgerna skickas till kalenderappar via CalDAV och kan ändras per kalender under fliken Kalendrar.";
+    card.appendChild(colorInfo);
+    const colorResult = document.createElement("div");
+    const importBtn = document.createElement("button");
+    importBtn.type = "button";
+    importBtn.className = "secondary";
+    importBtn.textContent = "Hämta färger från Family Planner";
+    importBtn.onclick = async () => {
+      colorResult.textContent = "";
+      importBtn.disabled = true;
+      try {
+        const resp = await this._hass.callWS({ type: "cal_combiner/import_family_planner_colors" });
+        if (!resp.updated.length) {
+          colorResult.textContent = "Inga matchande kalendrar hittades i Family Planner.";
+        } else {
+          resp.updated.forEach((u) => {
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;align-items:center;gap:8px;margin:4px 0";
+            const dot = document.createElement("span");
+            dot.style.cssText = `width:14px;height:14px;border-radius:50%;background:${u.color}`;
+            row.append(dot, `${u.name}: ${u.color}`);
+            colorResult.appendChild(row);
+          });
+          await this._reload();
+        }
+      } catch (err) {
+        colorResult.textContent = err.message || "Kunde inte hämta färger";
+      } finally {
+        importBtn.disabled = false;
+      }
+    };
+    card.appendChild(importBtn);
+    card.appendChild(colorResult);
+
     wrap.appendChild(card);
     return wrap;
   }
