@@ -879,6 +879,38 @@ class CalCombinerPanel extends HTMLElement {
 
   // ---- calendars tab ----
 
+  // Color served to CalDAV clients (Apple Calendar shows it). Stored server
+  // side, so a color changed on the phone shows up here too, and vice versa.
+  _buildColorPicker(initial) {
+    const wrap = document.createElement("div");
+    wrap.className = "cc-row";
+    wrap.style.cssText = "display:flex;align-items:center;gap:12px;flex-wrap:wrap";
+    const input = document.createElement("input");
+    input.type = "color";
+    input.value = initial || "#1E88E5";
+    input.style.cssText = "width:48px;height:36px;border:none;background:none;padding:0;cursor:pointer";
+    const label = document.createElement("span");
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "secondary";
+    clearBtn.textContent = "Ingen färg";
+    clearBtn.title = "Låt kalenderappen välja färg själv";
+    let value = initial || "";
+    let changed = false;
+    const refresh = () => {
+      label.textContent = value ? value.toUpperCase() : "Ingen vald – appen väljer själv";
+      input.style.opacity = value ? "1" : "0.4";
+      clearBtn.style.display = value ? "" : "none";
+    };
+    input.oninput = () => { value = input.value; changed = true; refresh(); };
+    clearBtn.onclick = () => { value = ""; changed = true; refresh(); };
+    wrap.appendChild(input);
+    wrap.appendChild(label);
+    wrap.appendChild(clearBtn);
+    refresh();
+    return { element: wrap, getValue: () => value, changed: () => changed };
+  }
+
   _renderEntryCard(entry) {
     const card = document.createElement("div");
     card.className = "cc-card";
@@ -924,6 +956,13 @@ class CalCombinerPanel extends HTMLElement {
     const picturePicker = this._buildPicturePicker(entry.picture);
     card.appendChild(picturePicker.element);
 
+    const colorLabel = document.createElement("div");
+    colorLabel.className = "cc-section-title";
+    colorLabel.textContent = "Färg (kalenderappar och Family Planner)";
+    card.appendChild(colorLabel);
+    const colorPicker = this._buildColorPicker(entry.color);
+    card.appendChild(colorPicker.element);
+
     const sourcesLabel = document.createElement("div");
     sourcesLabel.className = "cc-section-title";
     sourcesLabel.textContent = "Extra källkalendrar att slå ihop";
@@ -950,6 +989,7 @@ class CalCombinerPanel extends HTMLElement {
           sources: sourcePicker.getSelected(),
           icon: iconPicker.getValue(),
           picture: picturePicker.getValue(),
+          ...(colorPicker.changed() ? { color: colorPicker.getValue() } : {}),
         });
         await this._reload();
       } catch (err) {
@@ -1216,6 +1256,7 @@ class CalCombinerPanel extends HTMLElement {
       });
 
     card.appendChild(saveBtn);
+
     wrap.appendChild(card);
     return wrap;
   }

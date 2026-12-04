@@ -156,3 +156,4 @@ def test_parse_merged_uid_keeps_only_first_split():
 
 def test_parse_merged_uid_returns_none_without_separator():
     assert _parse_merged_uid("plain-uid") is None
+

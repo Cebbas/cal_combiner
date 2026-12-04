@@ -198,3 +198,71 @@ async def test_well_known_caldav_redirects_to_server_root(hass, aiohttp_client, 
             resp = await client.request(method, path, allow_redirects=False)
             assert resp.status == 301
             assert resp.headers["Location"] == "/api/cal_combiner/dav/"
+
+
+async def test_color_set_in_panel_is_served_and_phone_alpha_kept(hass, aiohttp_client, socket_enabled):
+    from custom_components.cal_combiner.caldav import async_get_color, async_set_color
+
+    entry = await _setup_entry(hass)
+    client = await aiohttp_client(hass.http.app)
+    auth = _basic((await async_get_settings(hass))["token"])
+    col = f"/api/cal_combiner/dav/{entry.entry_id}/"
+
+    assert await async_get_color(hass, entry.entry_id) is None
+    await async_set_color(hass, entry.entry_id, "#a1b2c3")
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "<A:calendar-color>#A1B2C3FF</A:calendar-color>" in await resp.text()
+
+    # A color set on the phone (with its own alpha) is visible to the panel...
+    body = (
+        '<?xml version="1.0"?><d:propertyupdate xmlns:d="DAV:"><d:set><d:prop>'
+        '<x:calendar-color xmlns:x="http://apple.com/ns/ical/">#00FF0080</x:calendar-color>'
+        "</d:prop></d:set></d:propertyupdate>"
+    )
+    await client.request("PROPPATCH", col, data=body, headers=auth)
+    assert await async_get_color(hass, entry.entry_id) == "#00FF00"
+    # ...and a panel change keeps that alpha.
+    await async_set_color(hass, entry.entry_id, "#112233")
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "#11223380" in await resp.text()
+
+    await async_set_color(hass, entry.entry_id, None)
+    resp = await client.request("PROPFIND", col, headers={**auth, "Depth": "0"})
+    assert "calendar-color" not in await resp.text()
+
+
+
+async def test_panel_color_is_pushed_to_family_planner(hass):
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers.storage import Store
+    from custom_components.cal_combiner.ws_api import push_color_to_family_planner
+
+    entry = await _setup_entry(hass)
+    # No Family Planner installed: nothing happens.
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#E91E63") == []
+
+    er.async_get(hass).async_get_or_create(
+        "calendar", "cal_combiner", entry.entry_id, config_entry=entry, suggested_object_id="nadine"
+    )
+    fp_store = Store(hass, 1, "family_planner_config")
+    await fp_store.async_save(
+        {
+            "persons": [
+                {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#03a9f4", "role": "child"},
+                {"name": "Elise", "calendar_entity": "calendar.elise", "color": "#ff0000"},
+            ],
+            "calendars": [{"entity": "calendar.nadine", "name": "Nadines", "color": ""}],
+            "weather": {"entity": "weather.home"},
+        }
+    )
+    hass.data["family_planner"] = fp_store
+
+    changed = await push_color_to_family_planner(hass, entry.entry_id, "#E91E63")
+    assert changed == ["Nadine", "Nadines"]
+    data = await fp_store.async_load()
+    assert data["persons"][0] == {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#e91e63", "role": "child"}
+    assert data["persons"][1]["color"] == "#ff0000"  # other person untouched
+    assert data["calendars"][0]["color"] == "#e91e63"
+    assert data["weather"] == {"entity": "weather.home"}
+    # Same color again: no write.
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#e91e63") == []

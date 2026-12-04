@@ -73,7 +73,15 @@ def _entry_to_dict(hass: HomeAssistant, entry) -> dict:
 @websocket_api.async_response
 async def ws_list_entries(hass: HomeAssistant, connection, msg):
     entries = hass.config_entries.async_entries(DOMAIN)
-    connection.send_result(msg["id"], {"entries": [_entry_to_dict(hass, e) for e in entries]})
+    result = []
+    for e in entries:
+        item = _entry_to_dict(hass, e)
+        item["color"] = await caldav.async_get_color(hass, e.entry_id)
+        result.append(item)
+    connection.send_result(msg["id"], {"entries": result})
+
+
+_COLOR = vol.Any(None, "", vol.Match(r"^#[0-9A-Fa-f]{6}$"))
 
 
 @websocket_api.require_admin
@@ -127,6 +135,8 @@ async def ws_create_entry(hass: HomeAssistant, connection, msg):
         vol.Optional("sources", default=[]): [str],
         vol.Optional("icon"): vol.Any(str, None),
         vol.Optional("picture"): vol.Any(str, None),
+        # Omitted = leave as is; "" or None = clear; "#RRGGBB" = set.
+        vol.Optional("color"): _COLOR,
     }
 )
 @websocket_api.async_response
@@ -151,6 +161,13 @@ async def ws_update_entry(hass: HomeAssistant, connection, msg):
         changes.append("ikon ändrad")
     if msg.get("picture") != entry.data.get(CONF_PICTURE):
         changes.append("bild ändrad")
+    if "color" in msg and (msg["color"] or None) != await caldav.async_get_color(hass, entry.entry_id):
+        await caldav.async_set_color(hass, entry.entry_id, msg["color"] or None)
+        changes.append(f"färg ändrad till {msg['color']}" if msg["color"] else "färg återställd")
+        if msg["color"]:
+            synced = await push_color_to_family_planner(hass, entry.entry_id, msg["color"])
+            if synced:
+                changes.append("färg skickad till Family Planner (" + ", ".join(synced) + ")")
 
     new_data = dict(entry.data)
     new_data[CONF_NAME] = msg["name"]
@@ -357,6 +374,41 @@ async def ws_get_caldav_settings(hass: HomeAssistant, connection, msg):
 async def ws_set_caldav_included(hass: HomeAssistant, connection, msg):
     await caldav.async_set_included(hass, msg["included"])
     connection.send_result(msg["id"], {"ok": True})
+
+
+async def push_color_to_family_planner(hass: HomeAssistant, entry_id: str, color: str) -> list[str]:
+    """Write a color chosen in the panel into the Family Planner config, if installed.
+
+    Every Family Planner person/calendar/away calendar whose calendar entity is
+    this Cal Combiner calendar gets the color. Returns the names that changed.
+    Colors set by a CalDAV client (iOS picks random ones when an account is
+    added) are deliberately NOT pushed - only the panel calls this.
+    """
+    from homeassistant.helpers import entity_registry as er
+
+    store = hass.data.get("family_planner")
+    if store is None or not hasattr(store, "async_load"):
+        return []
+    entity_ids = {
+        ent.entity_id
+        for ent in er.async_entries_for_config_entry(er.async_get(hass), entry_id)
+        if ent.domain == "calendar"
+    }
+    if not entity_ids:
+        return []
+    config = await store.async_load() or {}
+    changed: list[str] = []
+    for section, key in (("persons", "calendar_entity"), ("calendars", "entity"), ("away_calendars", "entity")):
+        items = config.get(section)
+        if not isinstance(items, list):
+            continue
+        for idx, item in enumerate(items):
+            if isinstance(item, dict) and item.get(key) in entity_ids and (item.get("color") or "").lower() != color.lower():
+                items[idx] = {**item, "color": color.lower()}
+                changed.append(str(item.get("name") or item.get(key)))
+    if changed:
+        await store.async_save(config)
+    return changed
 
 
 def async_register_ws_api(hass: HomeAssistant) -> None:
