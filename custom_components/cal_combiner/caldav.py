@@ -84,6 +84,11 @@ from .own_calendar import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Log every CalDAV request (info level) out of the box, so a sync problem can be
+# read from the log without first changing the log level - that change is lost
+# on every restart. An explicit `logger:` setting for this module still wins.
+if _LOGGER.level == logging.NOTSET:
+    _LOGGER.setLevel(logging.INFO)
 _REGISTERED = "cal_combiner_caldav_registered"
 
 BASE_PATH = "/api/cal_combiner/dav"
@@ -799,6 +804,19 @@ async def handle_root_proppatch(request: web.Request) -> web.Response:
 _KNOWN_PATH = re.compile(r"^/api/cal_combiner/dav(/[^/]+(/[^/]+\.ics|/)?)?/?$")
 
 
+WELL_KNOWN_PATH = "/.well-known/caldav"
+
+
+async def handle_well_known(request: web.Request) -> web.Response:
+    """RFC 6764 discovery: send clients from the bare host to the server root.
+
+    Apple Calendar probes this when an account is verified with just the host
+    name; without it the probe 404s, iOS falls back to other ports and reports
+    "Kan inte ansluta med SSL".
+    """
+    return web.Response(status=301, headers={hdrs.LOCATION: BASE_PATH + "/"})
+
+
 async def handle_unmatched(request: web.Request) -> web.Response:
     """Anything under the CalDAV prefix no specific route took.
 
@@ -972,3 +990,5 @@ def async_register_caldav(hass: HomeAssistant) -> None:
     # Must come last: aiohttp tries routes in registration order and only
     # falls through to this when no specific (path, method) above matched.
     router.add_route("*", BASE_PATH + "{tail:.*}", handle_unmatched)
+    for path in (WELL_KNOWN_PATH, WELL_KNOWN_PATH + "/"):
+        router.add_route("*", path, _logged(handle_well_known))
