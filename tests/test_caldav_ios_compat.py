@@ -233,36 +233,46 @@ async def test_color_set_in_panel_is_served_and_phone_alpha_kept(hass, aiohttp_c
 
 
 async def test_panel_color_is_pushed_to_family_planner(hass):
+    """The color goes through Family Planner's service, never its storage directly."""
+    from homeassistant.core import SupportsResponse
     from homeassistant.helpers import entity_registry as er
-    from homeassistant.helpers.storage import Store
     from custom_components.cal_combiner.ws_api import push_color_to_family_planner
 
     entry = await _setup_entry(hass)
-    # No Family Planner installed: nothing happens.
+    # No Family Planner installed (or one older than 0.5.2): nothing happens.
     assert await push_color_to_family_planner(hass, entry.entry_id, "#E91E63") == []
 
     er.async_get(hass).async_get_or_create(
         "calendar", "cal_combiner", entry.entry_id, config_entry=entry, suggested_object_id="nadine"
     )
-    fp_store = Store(hass, 1, "family_planner_config")
-    await fp_store.async_save(
-        {
-            "persons": [
-                {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#03a9f4", "role": "child"},
-                {"name": "Elise", "calendar_entity": "calendar.elise", "color": "#ff0000"},
-            ],
-            "calendars": [{"entity": "calendar.nadine", "name": "Nadines", "color": ""}],
-            "weather": {"entity": "weather.home"},
-        }
-    )
-    hass.data["family_planner"] = fp_store
+    calls = []
 
-    changed = await push_color_to_family_planner(hass, entry.entry_id, "#E91E63")
-    assert changed == ["Nadine", "Nadines"]
-    data = await fp_store.async_load()
-    assert data["persons"][0] == {"name": "Nadine", "calendar_entity": "calendar.nadine", "color": "#e91e63", "role": "child"}
-    assert data["persons"][1]["color"] == "#ff0000"  # other person untouched
-    assert data["calendars"][0]["color"] == "#e91e63"
-    assert data["weather"] == {"entity": "weather.home"}
-    # Same color again: no write.
-    assert await push_color_to_family_planner(hass, entry.entry_id, "#e91e63") == []
+    async def _set_color(call):
+        calls.append(dict(call.data))
+        return {"changed": ["Nadine", "Nadines"]}
+
+    hass.services.async_register(
+        "family_planner", "set_calendar_color", _set_color, supports_response=SupportsResponse.OPTIONAL
+    )
+
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#E91E63") == ["Nadine", "Nadines"]
+    assert calls == [{"entity_id": ["calendar.nadine"], "color": "#e91e63"}]
+
+
+async def test_failing_family_planner_service_does_not_break_the_panel(hass):
+    from homeassistant.core import SupportsResponse
+    from homeassistant.helpers import entity_registry as er
+    from custom_components.cal_combiner.ws_api import push_color_to_family_planner
+
+    entry = await _setup_entry(hass)
+    er.async_get(hass).async_get_or_create(
+        "calendar", "cal_combiner", entry.entry_id, config_entry=entry, suggested_object_id="nadine"
+    )
+
+    async def _boom(call):
+        raise RuntimeError("trasig")
+
+    hass.services.async_register(
+        "family_planner", "set_calendar_color", _boom, supports_response=SupportsResponse.OPTIONAL
+    )
+    assert await push_color_to_family_planner(hass, entry.entry_id, "#E91E63") == []

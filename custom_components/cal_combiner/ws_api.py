@@ -1,6 +1,8 @@
 """Websocket API used by the Cal Combiner sidebar panel."""
 from __future__ import annotations
 
+import logging
+
 from datetime import timedelta
 import re
 
@@ -31,6 +33,8 @@ RENAME_RULE_SCHEMA = {
     vol.Optional("field", default="summary"): vol.In(["summary", "description", "location"]),
 }
 
+
+_LOGGER = logging.getLogger(__name__)
 
 def _check_regex_patterns(patterns: list[str]) -> str | None:
     """Compile-check a batch of user-supplied regex patterns; returns an error message, if any."""
@@ -377,38 +381,39 @@ async def ws_set_caldav_included(hass: HomeAssistant, connection, msg):
 
 
 async def push_color_to_family_planner(hass: HomeAssistant, entry_id: str, color: str) -> list[str]:
-    """Write a color chosen in the panel into the Family Planner config, if installed.
+    """Send a color chosen in the panel to Family Planner, if installed.
 
-    Every Family Planner person/calendar/away calendar whose calendar entity is
-    this Cal Combiner calendar gets the color. Returns the names that changed.
+    Goes through Family Planner's own service (family_planner.set_calendar_color,
+    0.5.2+), which takes its config lock and refreshes its reminders - never
+    by writing its storage directly, which could race a save from its panel.
+    Every Family Planner person/calendar/away calendar using one of this
+    entry's calendar entities gets the color. Returns the names that changed.
     Colors set by a CalDAV client (iOS picks random ones when an account is
     added) are deliberately NOT pushed - only the panel calls this.
     """
     from homeassistant.helpers import entity_registry as er
 
-    store = hass.data.get("family_planner")
-    if store is None or not hasattr(store, "async_load"):
+    if not hass.services.has_service("family_planner", "set_calendar_color"):
         return []
-    entity_ids = {
+    entity_ids = sorted(
         ent.entity_id
         for ent in er.async_entries_for_config_entry(er.async_get(hass), entry_id)
         if ent.domain == "calendar"
-    }
+    )
     if not entity_ids:
         return []
-    config = await store.async_load() or {}
-    changed: list[str] = []
-    for section, key in (("persons", "calendar_entity"), ("calendars", "entity"), ("away_calendars", "entity")):
-        items = config.get(section)
-        if not isinstance(items, list):
-            continue
-        for idx, item in enumerate(items):
-            if isinstance(item, dict) and item.get(key) in entity_ids and (item.get("color") or "").lower() != color.lower():
-                items[idx] = {**item, "color": color.lower()}
-                changed.append(str(item.get("name") or item.get(key)))
-    if changed:
-        await store.async_save(config)
-    return changed
+    try:
+        response = await hass.services.async_call(
+            "family_planner",
+            "set_calendar_color",
+            {"entity_id": entity_ids, "color": color.lower()},
+            blocking=True,
+            return_response=True,
+        )
+    except Exception:  # noqa: BLE001 - a failed sync must never fail the panel save
+        _LOGGER.warning("Kunde inte skicka färgen till Family Planner", exc_info=True)
+        return []
+    return list((response or {}).get("changed") or [])
 
 
 def async_register_ws_api(hass: HomeAssistant) -> None:

@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.30 – 2026-12-05
+- Ändrat: färgen som väljs i panelen skickas till Family Planner via dess tjänst `family_planner.set_calendar_color` istället för att skriva direkt i Family Planners lagring. Tjänsten tar Family Planners eget lås (så en samtidig sparning i dess sidopanel inte kan skriva över färgen, eller tvärtom) och uppdaterar dess påminnelser. Kräver Family Planner 0.5.2 eller senare - med en äldre version skickas ingen färg dit.
+
 ## 0.0.29 – 2026-12-04
 - Borttaget: aviseringen "Cal Combiner: <namn> är klar". Den skapades på nytt vid varje omstart och varje gång en kalender sparades i panelen, och pekade bara vidare till panelen. Befintliga sådana aviseringar tas bort automatiskt vid start.
 
