@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.31 – 2026-12-13
+- Ny: menyknapp (☰) i panelen på mobil och smal skärm. Den öppnar Home Assistants sidomeny, så att du kan ta dig från panelen utan att backa ut.
+
 ## 0.0.30 – 2026-12-05
 - Ändrat: färgen som väljs i panelen skickas till Family Planner via dess tjänst `family_planner.set_calendar_color` istället för att skriva direkt i Family Planners lagring. Tjänsten tar Family Planners eget lås (så en samtidig sparning i dess sidopanel inte kan skriva över färgen, eller tvärtom) och uppdaterar dess påminnelser. Kräver Family Planner 0.5.2 eller senare - med en äldre version skickas ingen färg dit.
 
