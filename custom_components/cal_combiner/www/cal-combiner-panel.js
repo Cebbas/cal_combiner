@@ -24,6 +24,14 @@ class CalCombinerPanel extends HTMLElement {
     }
   }
 
+  // HA sätter `narrow` på panelen på smal skärm (mobil) - då döljs
+  // sidomenyn och panelen måste själv visa ☰-knappen för att öppna den,
+  // samma som Family Planner-panelen.
+  set narrow(narrow) {
+    this._narrow = !!narrow;
+    this.toggleAttribute("narrow", this._narrow);
+  }
+
   get hass() {
     return this._hass;
   }
@@ -35,6 +43,10 @@ class CalCombinerPanel extends HTMLElement {
           max-width: 960px; margin: 0 auto;
           font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
         *, *::before, *::after { box-sizing: border-box; }
+        .menu-btn { display: none; background: none; border: none; padding: 4px; margin-left: -4px;
+          cursor: pointer; color: var(--primary-text-color); align-items: center; }
+        .menu-btn ha-icon { --mdc-icon-size: 24px; color: var(--primary-text-color); }
+        :host([narrow]) .menu-btn { display: inline-flex; }
         h1 { font-size: 24px; font-weight: 400; color: var(--primary-text-color); margin: 4px 0 4px 0;
           display: flex; align-items: center; gap: 10px; }
         h1 ha-icon { --mdc-icon-size: 28px; color: var(--primary-color); }
@@ -122,7 +134,7 @@ class CalCombinerPanel extends HTMLElement {
         .cc-log-time { color: var(--secondary-text-color); flex-shrink: 0; white-space: nowrap; }
         .cc-check-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
       </style>
-      <h1><ha-icon icon="mdi:calendar-sync"></ha-icon>Cal Combiner</h1>
+      <h1><button class="menu-btn" id="menu-btn" title="Meny" aria-label="Meny"><ha-icon icon="mdi:menu"></ha-icon></button><ha-icon icon="mdi:calendar-sync"></ha-icon>Cal Combiner</h1>
       <p class="subtitle">Bygg och hantera dina sammanslagna kalendrar.</p>
       <div class="cc-tabs">
         <button class="cc-tab" data-tab="calendars"><ha-icon icon="mdi:calendar-multiple"></ha-icon>Kalendrar</button>
@@ -130,6 +142,9 @@ class CalCombinerPanel extends HTMLElement {
       </div>
       <div id="root">Laddar…</div>
     `;
+    this.shadowRoot.getElementById("menu-btn").addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+    });
     this.shadowRoot.querySelectorAll(".cc-tab").forEach((btn) => {
       btn.onclick = () => {
         this._activeTab = btn.dataset.tab;
