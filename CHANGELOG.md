@@ -2,6 +2,9 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.32 – 2026-12-13
+- Fixat: panelen laddas om efter en uppdatering. Panelens adress innehåller nu integrationens version, så att mobilappen inte fortsätter visa en gammal sparad panel, till exempel utan den nya menyknappen.
+
 ## 0.0.31 – 2026-12-13
 - Ny: menyknapp (☰) i panelen på mobil och smal skärm. Den öppnar Home Assistants sidomeny, så att du kan ta dig från panelen utan att backa ut.
 

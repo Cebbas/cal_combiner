@@ -6,6 +6,7 @@ from pathlib import Path
 
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
 
@@ -33,6 +34,10 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         # Older Home Assistant cores
         hass.http.register_static_path(_STATIC_URL, str(www_dir), False)
 
+    # Integrationens version som cache-buster: annars kan mobilappen och
+    # webbläsaren fortsätta visa en gammal sparad panel efter en uppdatering.
+    version = (await async_get_integration(hass, DOMAIN)).version or "0"
+
     frontend.async_register_built_in_panel(
         hass,
         component_name="custom",
@@ -44,7 +49,7 @@ async def async_register_panel(hass: HomeAssistant) -> None:
                 "name": "cal-combiner-panel",
                 "embed_iframe": False,
                 "trust_external": True,
-                "js_url": f"{_STATIC_URL}/cal-combiner-panel.js?v=1",
+                "js_url": f"{_STATIC_URL}/cal-combiner-panel.js?v={version}",
             }
         },
         require_admin=True,
