@@ -2,6 +2,10 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.35 – 2026-12-15
+- Nytt utseende i panelen: toppfält som i Home Assistants egna sidor (med ☰ på mobil), kortare introtext, rundade knappar, tydligare fokus på fält och en diskretare *Ta bort*-knapp längst till höger. Samma stil som Cal Activity Sensors, Family Todo och Family Planner.
+- Knappen för ny kalender heter nu **+ Ny** i stället för bara ett plustecken.
+
 ## 0.0.34 – 2026-12-15
 - Ny: flytta en händelse mellan källorna i en sammanslagen kalender, eller till och från den egna kalendern. Görs i Family Planner-kortet 0.5.4+ (*Källkalender* i redigeringsdialogen) eller via websocket-kommandona `cal_combiner/event_sources` och `cal_combiner/move_event`. Händelsen skapas först i målet och tas sedan bort ur ursprunget. Fungerar inte för återkommande händelser.
 - Ny: varje sammanslagen kalender är en egen enhet under Inställningar → Enheter. Kalenderns namn är oförändrat.
