@@ -410,17 +410,27 @@ def _failed_sources_issue_id(entry: ConfigEntry) -> str:
 
 
 async def _notify_failed_sources(hass: HomeAssistant, entry: ConfigEntry, failed: list[str]) -> None:
+    """Repair-issue som pekar ut varje felande källas integration.
+
+    Har någon av dem stöd för ny inloggning blir issuen åtgärdbar: "Åtgärda"
+    startar den integrationens reauth-flow (se repairs.py).
+    """
+    from .repairs import async_failed_source_details
+
+    details = await async_failed_source_details(hass, failed)
+    can_reauth = any(d.can_reauth for d in details)
     ir.async_create_issue(
         hass,
         DOMAIN,
         _failed_sources_issue_id(entry),
-        is_fixable=False,
+        is_fixable=can_reauth,
         severity=ir.IssueSeverity.WARNING,
-        translation_key="failed_sources",
+        translation_key="failed_sources_reauth" if can_reauth else "failed_sources",
         translation_placeholders={
             "name": entry.data.get(CONF_NAME, "Merged Calendar"),
-            "sources": "\n".join(f"- {e}" for e in failed),
+            "sources": "\n".join(f"- {d.label}" for d in details),
         },
+        data={"entry_id": entry.entry_id},
     )
     await async_log(hass, entry.entry_id, "Källa svarar inte: " + ", ".join(failed))
 

@@ -60,6 +60,21 @@
     "failed_sources": {
       "title": "En källkalender svarar inte",
       "description": "Följande källkalendrar för \"{name}\" har svarat med fel på flera pollningar i rad och är tillfälligt uteslutna ur den sammanslagna kalendern:\n\n{sources}\n\nDetta löser sig automatiskt (och det här meddelandet försvinner) så fort källan svarar igen. Kontrollera att källkalenderns integration fortfarande är korrekt inloggad/konfigurerad, t.ex. en Google-token som gått ut."
+    },
+    "failed_sources_reauth": {
+      "title": "En källkalender svarar inte – logga in igen?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Logga in igen",
+            "description": "Följande källkalendrar för \"{name}\" har svarat med fel på flera pollningar i rad och är tillfälligt uteslutna ur den sammanslagna kalendern:\n\n{sources}\n\nOfta beror det på att inloggningen gått ut (t.ex. en Google-token). Tryck Skicka för att starta en ny inloggning för:\n\n{integrations}\n\nSlutför den sedan under Inställningar → Enheter & tjänster (\"Autentisera igen\")."
+          }
+        },
+        "abort": {
+          "reauth_started": "Ny inloggning startad för:\n\n{integrations}\n\nSlutför den under Inställningar → Enheter & tjänster (\"Autentisera igen\"). Det här meddelandet försvinner så fort källan svarar igen.",
+          "nothing_to_reauth": "Ingen av de felande källorna har stöd för ny inloggning, eller så svarar de igen. Kontrollera källornas integrationer under Inställningar → Enheter & tjänster."
+        }
+      }
     }
   }
 }

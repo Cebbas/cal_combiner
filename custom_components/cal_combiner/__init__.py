@@ -7,8 +7,9 @@ from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .caldav import async_ensure_entry_known, async_register_caldav
+from .caldav import async_ensure_entry_known, async_get_color, async_register_caldav
 from .const import CONF_NAME, CONF_TOKEN, DOMAIN, PLATFORMS
+from .ha_color import async_ensure_ha_calendar_color
 from .http import async_setup_feed_view
 from .panel import async_register_panel
 from .ws_api import async_register_ws_api
@@ -40,6 +41,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async_register_caldav(hass)
     await async_ensure_entry_known(hass, entry.entry_id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Panelfärgen även i HA:s egen kalendervy (se ha_color.py).
+    async_ensure_ha_calendar_color(hass, entry.entry_id, await async_get_color(hass, entry.entry_id))
     _dismiss_ready_notification(hass, entry)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

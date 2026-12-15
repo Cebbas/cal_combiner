@@ -26,6 +26,7 @@ from .const import (
     CONF_TOKEN,
     DOMAIN,
 )
+from .ha_color import async_set_ha_calendar_color
 
 RENAME_RULE_SCHEMA = {
     vol.Required("pattern"): str,
@@ -165,8 +166,10 @@ async def ws_update_entry(hass: HomeAssistant, connection, msg):
         changes.append("ikon ändrad")
     if msg.get("picture") != entry.data.get(CONF_PICTURE):
         changes.append("bild ändrad")
-    if "color" in msg and (msg["color"] or None) != await caldav.async_get_color(hass, entry.entry_id):
+    previous_color = await caldav.async_get_color(hass, entry.entry_id)
+    if "color" in msg and (msg["color"] or None) != previous_color:
         await caldav.async_set_color(hass, entry.entry_id, msg["color"] or None)
+        async_set_ha_calendar_color(hass, entry.entry_id, msg["color"] or None, previous_color)
         changes.append(f"färg ändrad till {msg['color']}" if msg["color"] else "färg återställd")
         if msg["color"]:
             synced = await push_color_to_family_planner(hass, entry.entry_id, msg["color"])
