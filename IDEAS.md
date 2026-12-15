@@ -75,10 +75,10 @@
 - [x] Köra om CalDAV-interop-testet mot den nya delade servern (flera collections under samma konto, inte en collection per konto som tidigare) – nu committat i `tests/test_caldav_interop.py` (drivs av det oberoende `caldav`-biblioteket mot en riktig aiohttp-server, inte bara mock av vår egen kod) så det inte tappas bort igen. Hittade och fixade en riktig bugg: fast-offset-tidszoner (t.ex. en klients eget "US/Pacific") fick en påhittad, ovillständig `TZID` som kraschade efterföljande listning – se CHANGELOG 0.0.17.
 
 ## Trevligt-att-ha (ej påbörjat)
-- [ ] Device-gruppering för entiteterna i UI:t
+- [x] Device-gruppering: en enhet per sammanslagen kalender (Inställningar → Enheter), med kalendern som huvudentitet (0.0.34)
 - [x] Färg i HA:s inbyggda kalendervy: panelfärgen sätts som entitetens `calendar.color` i entitetsregistret (`ha_color.py`, 0.0.33). Per *källa* inuti en sammanslagen kalender går inte – HA färgar per kalenderentitet, inte per händelse
 - [ ] Konfigurerbart pollningsintervall (idag hårdkodat till 5 min) via options flow eller panelen
-- [ ] Stöd för att skriva uppdateringar tillbaka till en annan källa än ursprungskällan (flytta event mellan kalendrar)
+- [x] Flytta event mellan källorna i en sammanslagen kalender: `cal_combiner/move_event` (skapa i målet, sedan ta bort i ursprunget) + `cal_combiner/event_sources`; används av Family Planner-kortets "Källkalender"-val. Bara enstaka event, inte återkommande (0.0.34)
 
 ## Buggar (fixade)
 - [x] Panelen renderades i light DOM utan `attachShadow`, så `<style>:host{...}</style>` matchade ingenting (våra egna storleksregler gällde aldrig) samtidigt som våra vanliga tagg-/klassväljare (`button`, `select`, `input[type="text"]`, `h1`, `*`) läckte ut och gällde globalt i HELA Home Assistant-appen, inte bara panelen. Fixat genom att faktiskt använda `this.attachShadow({mode:"open"})` och rendera allt inuti shadow-roten.
