@@ -48,8 +48,8 @@
 - [x] Tar bort kalenderns egen `OwnCalendarStore`-fil (`.storage/cal_combiner_own_<entry_id>`) när kalendern tas bort – tidigare låg alla dess egna event kvar på disk för evigt eftersom `ws_delete_entry` bara städade aktivitetsloggen och CalDAV-inställningarna, inte den egna kalenderns lagring
 - [x] Repair-issue (istället för bara persistent_notification) så felet syns i Inställningar → Repairs – `homeassistant.helpers.issue_registry`, en åtgärdbar (`is_fixable=False`, `IssueSeverity.WARNING`) issue per kalenderentry, döljs automatiskt när alla källor svarar igen.
 - [x] Retry/backoff om en källa svarar ostabilt istället för att direkt räknas som "failed" för hela pollningsintervallet – koordinatorn räknar nu antal pollningar i rad en källa misslyckats (`_fail_streaks`) och väntar med att höja repair-issuen tills `FAILURE_THRESHOLD` (2) i rad, så en enstaka blip inte flaggas. `failed_sources`-attributet är opåverkat (visar fortfarande rådata per pollning) eftersom källans event faktiskt saknas den pollningen oavsett.
-- [ ] Reauth-flow (`async_step_reauth`) så en källa med utgången token (t.ex. Google) kan återautentiseras direkt istället för att integrationen behöver tas bort och läggas till igen
-- [ ] Diagnostics-stöd (`diagnostics.py`) för att exportera felsökningsdata via HA:s inbyggda diagnostics-gränssnitt
+- [x] Ny inloggning för en källa med utgången token (t.ex. Google): repair-issuen visar källans integration och blir åtgärdbar – "Åtgärda" startar den integrationens egen reauth-flow (`repairs.py`, `ConfigEntry.async_start_reauth`). Cal Combiner äger inte källornas inloggning, så en egen `async_step_reauth` vore fel ställe (0.0.33)
+- [x] Diagnostics-stöd (`diagnostics.py`): token, källor, filter, byt-namn-regler, namn och bild maskeras; antal källor/felande källor, egna event och koordinatorstatus följer med (0.0.33)
 
 ## Utseende
 - [x] Egen ikon per kalender
@@ -76,7 +76,7 @@
 
 ## Trevligt-att-ha (ej påbörjat)
 - [ ] Device-gruppering för entiteterna i UI:t
-- [ ] Färgkodning per källkalender i HA:s inbyggda kalendervy (utanför panelen)
+- [x] Färg i HA:s inbyggda kalendervy: panelfärgen sätts som entitetens `calendar.color` i entitetsregistret (`ha_color.py`, 0.0.33). Per *källa* inuti en sammanslagen kalender går inte – HA färgar per kalenderentitet, inte per händelse
 - [ ] Konfigurerbart pollningsintervall (idag hårdkodat till 5 min) via options flow eller panelen
 - [ ] Stöd för att skriva uppdateringar tillbaka till en annan källa än ursprungskällan (flytta event mellan kalendrar)
 

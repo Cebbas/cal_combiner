@@ -232,6 +232,13 @@ filter, ikon/bild och ICS-länk. Alla dyker upp som separata kalendrar i
 samma delade CalDAV-konto (avsnitt 6), en per instans du kryssar i under
 Server-fliken.
 
+**Färg:** den färg du väljer för en kalender i panelen (*Färg (kalenderappar
+och Family Planner)*) blir även kalenderns färg i Home Assistants egen
+kalendervy och kalenderkort. HA färgar hela kalendern, inte varje händelse,
+så källornas egna färger kan inte synas inuti en sammanslagen kalender. Tar
+du bort färgen i panelen tas den bort i HA också, men inte om du själv valt
+en annan färg i HA:s entitetsinställningar.
+
 ## 9. Om en källa inte svarar
 
 Om en källkalender inte går att nå (t.ex. utgången Google-token) exkluderas
@@ -240,6 +247,17 @@ en riktig issue under Inställningar → Repairs, med källans namn - en
 enstaka tillfällig blip flaggas alltså inte direkt. Issuen försvinner
 automatiskt igen så fort källan svarar normalt. Det syns även i kalenderns
 "Senaste händelser"-logg i panelen.
+
+Issuen visar vilken integration (och vilket konto) varje felande källa
+tillhör. Har den integrationen stöd för ny inloggning, som Google Kalender,
+får issuen en **Åtgärda**-knapp. Den startar en ny inloggning för
+integrationen, och du slutför den under Inställningar → Enheter & tjänster
+("Autentisera igen"). Du behöver alltså inte ta bort och lägga till något.
+
+**Diagnostik:** under Inställningar → Enheter & tjänster → Cal Combiner →
+⋮ → *Ladda ner diagnostik* får du felsökningsdata att bifoga i ett ärende.
+Lösenord/token, källornas entitets-id, filter, byt-namn-regler, namn och
+bild maskeras.
 
 ## 10. Tester
 
@@ -271,11 +289,14 @@ Se `IDEAS.md` för en avbockningsbar lista över vad som är gjort och vad som
 ```
 custom_components/
   cal_combiner/
-    __init__.py       # setup, ICS-länk-notis, registrerar panel + ws-api + CalDAV
+    __init__.py       # setup, registrerar panel + ws-api + CalDAV
     calendar.py         # sammanslagen kalender-entitet + delad filter-/routningslogik
     own_calendar.py        # lagring (inkl. upprepning) för event varje sammanslagen kalender äger direkt
     caldav.py                # delat CalDAV-konto (PROPFIND/REPORT/GET/PUT/DELETE), en server, flera kalendrar
     activity_log.py             # liten rullande händelselogg per kalender, visas i panelen
+    diagnostics.py              # Ladda ner diagnostik (maskerad)
+    ha_color.py                 # panelfärgen även i HA:s kalendervy
+    repairs.py                  # Åtgärda-knapp: ny inloggning för en felande källa
     config_flow.py                # UI för att lägga till/ändra en sammanslagen kalender
     http.py                         # /api/cal_combiner/... ICS-feed
     panel.py                          # registrerar sidopanelen + statiska filer

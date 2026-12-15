@@ -60,6 +60,21 @@
     "failed_sources": {
       "title": "A source calendar isn't responding",
       "description": "The following source calendars for \"{name}\" have errored on several polls in a row and are temporarily excluded from the merged calendar:\n\n{sources}\n\nThis resolves itself automatically (and this issue clears) as soon as the source responds again. Check that the source calendar's integration is still logged in/configured correctly, e.g. an expired Google token."
+    },
+    "failed_sources_reauth": {
+      "title": "A source calendar is not responding – log in again?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Log in again",
+            "description": "The following source calendars for \"{name}\" have failed several polls in a row and are temporarily left out of the merged calendar:\n\n{sources}\n\nThis is often an expired login (e.g. a Google token). Press Submit to start a new login for:\n\n{integrations}\n\nThen finish it under Settings → Devices & services (\"Reauthenticate\")."
+          }
+        },
+        "abort": {
+          "reauth_started": "A new login was started for:\n\n{integrations}\n\nFinish it under Settings → Devices & services (\"Reauthenticate\"). This message disappears as soon as the source responds again.",
+          "nothing_to_reauth": "None of the failing sources support logging in again, or they respond again. Check the sources' integrations under Settings → Devices & services."
+        }
+      }
     }
   }
 }

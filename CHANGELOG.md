@@ -2,6 +2,11 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.33 – 2026-12-15
+- Ny: färgen som väljs i panelen blir även kalenderns färg i Home Assistants egen kalendervy och kalenderkort. Tas färgen bort i panelen tas den bort i HA också, men inte om en annan färg valts i HA:s entitetsinställningar. Befintliga kalendrar utan HA-färg får panelfärgen vid start.
+- Ny: när en källkalender inte svarar visar reparationen under Inställningar → Reparationer vilken integration och vilket konto källan tillhör. Har integrationen stöd för ny inloggning, som Google Kalender, finns en **Åtgärda**-knapp som startar den.
+- Ny: diagnostik (*Ladda ner diagnostik*). Token, källor, filter, byt-namn-regler, namn och bild maskeras.
+
 ## 0.0.32 – 2026-12-13
 - Fixat: panelen laddas om efter en uppdatering. Panelens adress innehåller nu integrationens version, så att mobilappen inte fortsätter visa en gammal sparad panel, till exempel utan den nya menyknappen.
 
