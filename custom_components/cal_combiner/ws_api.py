@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from . import caldav
 from .activity_log import async_clear, async_get_entries, async_log
-from .calendar import fetch_merged_events
+from .calendar import OWN_SOURCE_MARKER, fetch_merged_events
 from .const import (
     CONF_FILTERS,
     CONF_ICON,
@@ -419,8 +419,101 @@ async def push_color_to_family_planner(hass: HomeAssistant, entry_id: str, color
     return list((response or {}).get("changed") or [])
 
 
+def _merged_entry_for_entity(hass: HomeAssistant, entity_id: str):
+    """(config entry, entry-data) för en sammanslagen kalenderentitet, eller (None, None)."""
+    from homeassistant.helpers import entity_registry as er
+
+    ent = er.async_get(hass).async_get(entity_id)
+    if ent is None or ent.platform != DOMAIN or not ent.config_entry_id:
+        return None, None
+    entry = hass.config_entries.async_get_entry(ent.config_entry_id)
+    data = (hass.data.get(DOMAIN) or {}).get(ent.config_entry_id)
+    if entry is None or not data:
+        return None, None
+    return entry, data
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/event_sources", vol.Required("entity_id"): str}
+)
+@websocket_api.async_response
+async def ws_event_sources(hass: HomeAssistant, connection, msg):
+    """Källorna en händelse i en sammanslagen kalender kan flyttas mellan.
+
+    Används av t.ex. Family Planner-kortets redigeringsdialog ("Källkalender").
+    Ingen admin krävs - samma nivå som HA:s egen calendar/event/update.
+    """
+    from homeassistant.components.calendar import CalendarEntityFeature
+
+    entry, _data = _merged_entry_for_entity(hass, msg["entity_id"])
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "Inte en Cal Combiner-kalender")
+        return
+    component = hass.data.get("calendar")
+    sources = [
+        {
+            "id": OWN_SOURCE_MARKER,
+            "name": f"{entry.data.get(CONF_NAME) or entry.title} (egen)",
+            "can_create": True,
+            "can_delete": True,
+        }
+    ]
+    for source_id in entry.data.get(CONF_SOURCES, []):
+        entity = component.get_entity(source_id) if component is not None else None
+        features = (entity.supported_features or 0) if entity is not None else 0
+        state = hass.states.get(source_id)
+        sources.append(
+            {
+                "id": source_id,
+                "name": (state.attributes.get("friendly_name") if state else None) or source_id,
+                "can_create": bool(features & CalendarEntityFeature.CREATE_EVENT),
+                "can_delete": bool(features & CalendarEntityFeature.DELETE_EVENT),
+            }
+        )
+    connection.send_result(msg["id"], {"sources": sources})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/move_event",
+        vol.Required("entity_id"): str,
+        vol.Required("uid"): str,
+        vol.Required("target"): str,
+        vol.Required("event"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_move_event(hass: HomeAssistant, connection, msg):
+    """Flytta en händelse till en annan källa i samma sammanslagna kalender."""
+    from homeassistant.components.calendar import WEBSOCKET_EVENT_SCHEMA
+    from homeassistant.exceptions import HomeAssistantError
+
+    from .calendar import move_event
+
+    entry, data = _merged_entry_for_entity(hass, msg["entity_id"])
+    if entry is None or "own_store" not in data:
+        connection.send_error(msg["id"], "not_found", "Inte en Cal Combiner-kalender")
+        return
+    try:
+        event = WEBSOCKET_EVENT_SCHEMA(msg["event"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    try:
+        new_uid = await move_event(hass, entry, data["own_store"], msg["uid"], msg["target"], event)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "move_failed", str(err))
+        return
+    coordinator = data.get("coordinator")
+    if coordinator is not None:
+        await coordinator.async_request_refresh()
+    connection.send_result(msg["id"], {"uid": new_uid})
+
+
 def async_register_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_list_entries)
+    websocket_api.async_register_command(hass, ws_event_sources)
+    websocket_api.async_register_command(hass, ws_move_event)
     websocket_api.async_register_command(hass, ws_list_calendars)
     websocket_api.async_register_command(hass, ws_create_entry)
     websocket_api.async_register_command(hass, ws_update_entry)

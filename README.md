@@ -112,6 +112,19 @@ serie från och med det befintliga tillfället, utan att skapas om under
 ett nytt uid. Vanliga redigeringar (titel/tid/plats) som inte skickar med
 `rrule` rör aldrig en befintlig series recurrence.
 
+**Flytta en händelse till en annan källa:** en enstaka händelse kan flyttas
+mellan källorna i samma sammanslagna kalender, eller till och från dess
+egen kalender. I Family Planner-kortet (0.5.4+) väljer du **Källkalender**
+när du redigerar händelsen. Flytten görs genom att händelsen först skapas i
+målkällan och sedan tas bort ur den gamla, så den går aldrig förlorad på
+vägen. Målet måste kunna ta emot nya händelser och ursprunget måste kunna
+ta bort dem. Återkommande händelser kan inte flyttas. För andra klienter
+finns websocket-kommandona `cal_combiner/event_sources` och
+`cal_combiner/move_event`.
+
+**Enheter:** varje sammanslagen kalender syns som en egen enhet under
+Inställningar → Enheter & tjänster → Enheter.
+
 ## 5. (reserverat)
 
 *(Numret är avsiktligt ledigt – se historiken i `CHANGELOG.md` om du undrar

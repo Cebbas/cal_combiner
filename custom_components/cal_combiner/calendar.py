@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -33,7 +34,7 @@ from .const import (
     DEFAULT_MERGE_ICON,
     DOMAIN,
 )
-from .own_calendar import OwnCalendarStore
+from .own_calendar import RECURRENCE_SEPARATOR, OwnCalendarStore
 
 _LOGGER = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(minutes=5)
@@ -405,6 +406,74 @@ async def delete_event(
     await async_log(hass, entry.entry_id, f"Event borttaget: {orig_uid}")
 
 
+async def move_event(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    store: OwnCalendarStore,
+    uid: str,
+    target: str,
+    event: dict,
+) -> str | None:
+    """Flytta ett event mellan källorna i den här kalendern (eller till/från den egna).
+
+    Ingen kalender-API har "flytta", så det görs som skapa i målet + ta bort i
+    ursprunget - i den ordningen, så att eventet aldrig försvinner om något går
+    fel på vägen. `event` är eventets (ev. redigerade) fält i samma format som
+    calendar/event/create (dtstart/dtend/summary/description/location).
+
+    Bara enstaka event: ett tillfälle i en återkommande serie kan inte flyttas
+    för sig, och hela serier flyttas inte (källorna exponerar inte serien,
+    bara utbredda tillfällen). Målet måste vara en av kalenderns egna källor
+    (eller "__own__") och kunna skapa event; ursprunget måste kunna ta bort.
+    Returnerar det nya sammanslagna uid:t när det är känt (eget mål), annars None.
+    """
+    marker, orig_uid = _resolve_uid(uid, action="flytta")
+    if target == marker:
+        raise HomeAssistantError("Eventet ligger redan i den kalendern")
+
+    # Ursprunget: återkommande? Kan det tas bort?
+    if marker == OWN_SOURCE_MARKER:
+        master_uid = orig_uid.split(RECURRENCE_SEPARATOR, 1)[0]
+        master = store.get_master(master_uid)
+        if master is None:
+            raise HomeAssistantError("Eventet hittades inte")
+        if master.get("rrule"):
+            raise HomeAssistantError("Återkommande event kan inte flyttas till en annan kalender")
+        origin = None
+    else:
+        origin = _configured_source_entity(hass, entry, marker)
+        if _split_occurrence(orig_uid)[1] is not None:
+            raise HomeAssistantError("Ett tillfälle i en återkommande serie kan inte flyttas för sig")
+        if not origin.supported_features & CalendarEntityFeature.DELETE_EVENT:
+            raise HomeAssistantError(f"Källkalendern {marker} stödjer inte borttagning av event")
+
+    if event.get("rrule"):
+        raise HomeAssistantError("Återkommande event kan inte flyttas till en annan kalender")
+    fields = {k: v for k, v in event.items() if k in ("dtstart", "dtend", "summary", "description", "location")}
+
+    # Skapa i målet först.
+    new_uid: str | None = None
+    if target == OWN_SOURCE_MARKER:
+        created = await store.async_create_event(**fields)
+        new_uid = f"{OWN_SOURCE_MARKER}{UID_SEPARATOR}{created.uid}"
+    else:
+        destination = _configured_source_entity(hass, entry, target)
+        if not destination.supported_features & CalendarEntityFeature.CREATE_EVENT:
+            raise HomeAssistantError(f"Källkalendern {target} stödjer inte nya event")
+        await destination.async_create_event(**fields)
+
+    # ...och ta sedan bort ursprunget.
+    if origin is None:
+        await store.async_delete_event(orig_uid)
+    else:
+        source_uid, _occ = _split_occurrence(orig_uid)
+        await origin.async_delete_event(source_uid)
+
+    target_label = "egna kalendern" if target == OWN_SOURCE_MARKER else target
+    await async_log(hass, entry.entry_id, f"Event flyttat till {target_label}: {fields.get('summary') or orig_uid}")
+    return new_uid
+
+
 def _failed_sources_issue_id(entry: ConfigEntry) -> str:
     return f"failed_sources_{entry.entry_id}"
 
@@ -533,7 +602,17 @@ class MergedCalendarEntity(CoordinatorEntity, CalendarEntity):
         self._entry = entry
         self._store = store
         self._attr_unique_id = entry.entry_id
-        self._attr_name = entry.data.get(CONF_NAME, "Merged Calendar")
+        # En enhet per sammanslagen kalender (Inställningar → Enheter), med
+        # kalendern som enhetens huvudentitet: name=None ger entiteten
+        # enhetens namn, så det visade namnet blir oförändrat.
+        self._attr_name = None
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.data.get(CONF_NAME, "Merged Calendar"),
+            manufacturer="Cal Combiner",
+            model="Sammanslagen kalender",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
     def icon(self) -> str:

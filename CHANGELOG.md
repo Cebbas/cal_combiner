@@ -2,6 +2,10 @@
 
 Alla nämnvärda ändringar i Cal Combiner dokumenteras här.
 
+## 0.0.34 – 2026-12-15
+- Ny: flytta en händelse mellan källorna i en sammanslagen kalender, eller till och från den egna kalendern. Görs i Family Planner-kortet 0.5.4+ (*Källkalender* i redigeringsdialogen) eller via websocket-kommandona `cal_combiner/event_sources` och `cal_combiner/move_event`. Händelsen skapas först i målet och tas sedan bort ur ursprunget. Fungerar inte för återkommande händelser.
+- Ny: varje sammanslagen kalender är en egen enhet under Inställningar → Enheter. Kalenderns namn är oförändrat.
+
 ## 0.0.33 – 2026-12-15
 - Ny: färgen som väljs i panelen blir även kalenderns färg i Home Assistants egen kalendervy och kalenderkort. Tas färgen bort i panelen tas den bort i HA också, men inte om en annan färg valts i HA:s entitetsinställningar. Befintliga kalendrar utan HA-färg får panelfärgen vid start.
 - Ny: när en källkalender inte svarar visar reparationen under Inställningar → Reparationer vilken integration och vilket konto källan tillhör. Har integrationen stöd för ny inloggning, som Google Kalender, finns en **Åtgärda**-knapp som startar den.
